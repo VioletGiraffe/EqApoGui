@@ -10,6 +10,7 @@ public:
 	explicit FrequencyResponseWidget(QWidget* parent = nullptr);
 
 	void setFilters(const std::vector<FilterUniquePtr>& filters);
+	void setSampleRate(double sampleRate);
 	void updateResponse();
 
 protected:
@@ -27,4 +28,5 @@ private:
 
 	double _minDb = -12.0;
 	double _maxDb = 12.0;
+	double _sampleRate = 48000.0; // fallback when the device rate cannot be queried
 };

@@ -39,7 +39,7 @@ inline double dbToY(double db, double minDb, double maxDb)
 static std::vector<double> calculateFrequencyResponse(
 	const std::vector<FilterUniquePtr>& filters,
 	const std::vector<double>& frequencies,
-	double sampleRate = 48000.0)
+	double sampleRate)
 {
 	std::vector<double> response(frequencies.size(), 0.0);
 
@@ -85,6 +85,13 @@ void FrequencyResponseWidget::setFilters(const std::vector<FilterUniquePtr>& fil
 	update();
 }
 
+void FrequencyResponseWidget::setSampleRate(double sampleRate)
+{
+	_sampleRate = sampleRate;
+	if (_frequencies.size() > 1) // before the first paint there is no response to recalculate yet
+		updateResponse();
+}
+
 void FrequencyResponseWidget::updateResponse()
 {
 	assert(_frequencies.size() > 1);
@@ -98,7 +105,7 @@ void FrequencyResponseWidget::updateResponse()
 		return;
 	}
 
-	_response = calculateFrequencyResponse(*_filters, _frequencies);
+	_response = calculateFrequencyResponse(*_filters, _frequencies, _sampleRate);
 
 	// Calculate dynamic min and max dB values. Non-finite values are excluded: filters can legitimately
 	// produce -inf (a notch null) or NaN (degenerate parameters NaN the coefficients - in E-APO too),

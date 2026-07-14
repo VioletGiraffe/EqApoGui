@@ -49,6 +49,36 @@ void WasapiLoopbackCapture::Cleanup() {
 	}
 }
 
+UINT32 WasapiLoopbackCapture::GetDefaultDeviceSampleRate() {
+	const HRESULT coInit = CoInitialize(nullptr);
+
+	UINT32 sampleRate = 0;
+	IMMDeviceEnumerator* enumerator = nullptr;
+	if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
+		CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&enumerator))) {
+		IMMDevice* device = nullptr;
+		if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device))) {
+			IAudioClient* audioClient = nullptr;
+			if (SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&audioClient))) {
+				WAVEFORMATEX* format = nullptr;
+				if (SUCCEEDED(audioClient->GetMixFormat(&format))) {
+					sampleRate = format->nSamplesPerSec;
+					CoTaskMemFree(format);
+				}
+				audioClient->Release();
+			}
+			device->Release();
+		}
+		enumerator->Release();
+	}
+
+	// S_FALSE (already initialized) still requires balancing; RPC_E_CHANGED_MODE must not be balanced
+	if (SUCCEEDED(coInit))
+		CoUninitialize();
+
+	return sampleRate;
+}
+
 HRESULT WasapiLoopbackCapture::Initialize() {
 	HRESULT hr;
 

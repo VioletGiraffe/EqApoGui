@@ -2,6 +2,9 @@ QT = core gui widgets
 
 CONFIG += c++latest
 
+# Keep Windows.h from defining min/max macros that break std::min/max in TUs mixing WASAPI and Qt/STL headers
+DEFINES += NOMINMAX
+
 msvc*{
 	QMAKE_CXXFLAGS += /MP
 	QMAKE_CXXFLAGS_WARN_ON = /W4

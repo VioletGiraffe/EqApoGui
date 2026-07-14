@@ -28,6 +28,9 @@ public:
 	UINT32 GetSampleRate() const { return m_sampleRate; }
 	UINT32 GetChannelCount() const { return m_channels; }
 
+	// Sample rate of the default render device's shared-mode mix format (the rate E-APO processes at), 0 on failure
+	static UINT32 GetDefaultDeviceSampleRate();
+
 	// Set callback for when audio is captured
 	void SetAudioCallback(std::function<void(const float*, UINT32)> callback) {
 		m_audioCallback = callback;

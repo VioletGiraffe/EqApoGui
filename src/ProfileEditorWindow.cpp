@@ -1,5 +1,6 @@
 #include "ProfileEditorWindow.h"
 #include "ProfileParser.h"
+#include "spectrum/WasapiLoopbackCapture.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -33,6 +34,9 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, QWidget* pa
 
 	// Frequency response widget at the top
 	_responseWidget = new FrequencyResponseWidget(this);
+	// E-APO computes filter coefficients at the render device's rate, so the drawn curve must too
+	if (const UINT32 deviceSampleRate = WasapiLoopbackCapture::GetDefaultDeviceSampleRate(); deviceSampleRate != 0)
+		_responseWidget->setSampleRate(deviceSampleRate);
 	_responseWidget->setMinimumHeight(200);
 	_responseWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
