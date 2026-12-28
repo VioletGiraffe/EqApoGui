@@ -9,6 +9,15 @@ static QString formatValue(double value)
 	return QString::number(value, 'g', 10);
 }
 
+// E-APO reads a frequency with exactly three decimals as one with a thousands separator: 100.125 is 100125 Hz, 100.1250 is not
+static QString formatFrequencyForConfig(double fc)
+{
+	QString text = formatValue(fc);
+	if (text.size() >= 5 && text[text.size() - 4] == '.')
+		text += '0';
+	return text;
+}
+
 QString PreampFilter::toConfigLine() const
 {
 	return QString("Preamp: %1 dB").arg(formatValue(_gain));
@@ -40,7 +49,7 @@ QString BiquadFilter::toConfigLine() const
 	QString line = "Filter: ON " + typeToken();
 	if (_widthKind == WidthKind::SlopeDb)
 		line += " " + formatValue(_width) + " dB";
-	line += " Fc " + formatValue(_fc) + " Hz";
+	line += " Fc " + formatFrequencyForConfig(_fc) + " Hz";
 	if (hasGain())
 		line += " Gain " + formatValue(_gain) + " dB";
 	if (_widthKind == WidthKind::Q)
