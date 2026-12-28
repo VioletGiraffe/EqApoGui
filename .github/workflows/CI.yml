@@ -19,6 +19,7 @@ jobs:
       with:
         fetch-depth: 0 # required to access full history and tags
         fetch-tags: true
+        submodules: 'recursive'
 
     # The trimmed kit released by VioletGiraffe/qt-for-win
     - name: Install Qt
@@ -46,6 +47,22 @@ jobs:
             $line >> $env:GITHUB_ENV
           }
         }
+
+    - name: Build tests (debug)
+      shell: cmd
+      run: scripts\build_tests.bat debug
+
+    - name: Run tests (debug)
+      shell: cmd
+      run: scripts\run_tests.bat debug
+
+    - name: Build tests (release)
+      shell: cmd
+      run: scripts\build_tests.bat
+
+    - name: Run tests (release)
+      shell: cmd
+      run: scripts\run_tests.bat
 
     - name: Build installer
       shell: cmd

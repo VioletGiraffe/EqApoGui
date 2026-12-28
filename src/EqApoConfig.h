@@ -22,6 +22,8 @@ struct PreampState {
 class EqApoConfig
 {
 public:
+	explicit EqApoConfig(const QString& configFolder);
+
 	// On failure, there are no profiles, and saveState() fails until the next successful load
 	[[nodiscard]] std::expected<void, QString> reloadConfig() noexcept;
 
@@ -44,7 +46,7 @@ public:
 	[[nodiscard]] std::expected<SaveResult, QString> saveState() noexcept;
 
 private:
-	const QString _configFolder = "C:/Program Files/EqualizerAPO/config";
+	const QString _configFolder;
 
 	QByteArrayList _lines; // config.txt without line endings; raw bytes, because the file may contain text that isn't UTF-8
 	QByteArray _fileHash; // Hash of config.txt as it was last loaded or saved

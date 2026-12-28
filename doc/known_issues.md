@@ -29,6 +29,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - Saving a profile rewrites its filter lines: numbers are dropped (`Filter 1:` becomes `Filter:`), `PEQ` and `Modal` become `PK`, and values that E-APO ignores for the filter type are dropped. (`BiquadFilter::toConfigLine`)
 - Malformed numbers are accepted silently: a gain of `-3.0-` becomes 0 dB, while E-APO reads -3. (`ProfileParser::parseLine`)
 - A bandwidth of zero (`BW Oct 0`) is drawn wrong for filter types with a default width: E-APO then uses the default as a bandwidth in octaves, the app uses it as Q. (`ProfileParser::parseLine`)
+- "Create new EQ" leaves an empty profile file behind if `config.txt` disappears at that moment. (`EqApoConfig::createNewProfile`)
 - Ticking or unticking the global preamp limits it to +-30 dB and rounds it to two decimals. (`MainWindow`)
 
 **Spectrum**

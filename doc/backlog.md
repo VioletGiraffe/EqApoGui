@@ -2,22 +2,16 @@
 
 Planned work, in the intended order. Defects are not repeated here: they are under "Open" in `known_issues.md`. Remove a section when it is done.
 
-## 1. Automated tests
+## 1. Window tests
 
-To cover:
-- **Parser and filter math against E-APO's own code**: every filter type, all ways to give the width, E-APO's number formats, and saving and loading again without a change in the sound.
-- **`config.txt`**: lines are kept byte for byte, failed loads, external changes, sections, new profiles.
-- **Windows**: the messages after external changes, one save per click, refused profiles, saving in the editor.
+The parser, the filter math and `config.txt` are covered, see "Tests" in `ARCHITECTURE.md`. Still to cover in `MainWindow` and `ProfileEditorWindow`:
+- One save per click.
+- The messages after external changes.
+- Refused profiles.
+- Saving in the editor.
 
 Constraints:
-- Test profiles are made up, never the user's own.
-- `EqApoConfig` has a hard-coded folder, so it needs a way to use another one in tests.
-- Assertions must fail the test instead of opening a dialog box, and nothing may start Notepad.
-- CI has to run them.
-
-To decide:
-- **How to use E-APO's code.** It is GPL (version 2 or later), and this project is Apache 2.0. The options are to download it when the tests are built, or to store only the results it produced.
-- The test framework. GoodGit uses Catch2.
+- Nothing may appear on the screen, and nothing may start Notepad.
 
 ## 2. Small bugs
 

@@ -14,13 +14,13 @@ There are two kinds of files, with separate code for each:
 | `EqApoConfig` | Model of `config.txt`: load, edit, save, add a profile. |
 | `ProfileEditorWindow` | Editor of one profile. Saves only on request. |
 | `ProfileParser` | Profile text to filter objects and back. Also parses the `Preamp:` line for `EqApoConfig`. |
-| `Filter` | Filter classes behind `IFilter`, and the biquad math. |
-| `FrequencyResponseWidget` | Draws the summed response of a profile's filters. |
+| `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
+| `FrequencyResponseWidget` | Draws that response for a profile. |
 | `ConfigFile` | Reading, hashing and saving a file, used for both kinds. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Also reports that device's sample rate. |
 | `spectrum/SpectrumAnalyzer`, `spectrum/SpectrumWidget` | Prototype of a real-time spectrum, see below. |
 
-`3rdparty/kissfft` is the FFT library. Everything runs on the UI thread.
+`3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.
 
 ## `config.txt`
 
@@ -53,7 +53,15 @@ A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads cap
 
 `SpectrumWidget` is temporary, and `SpectrumAnalyzer` is to be redesigned, see `backlog.md`.
 
+## Tests
+
+`tests/` is a separate program that compiles the app's sources it needs. It uses Catch2, which comes with the `cpp-template-utils` submodule.
+- Every test works in its own temporary folder. `EqApoConfig` and `MainWindow` have no default for the config folder, so that a test can't use the real one by accident: only `main.cpp` names it.
+- `tests/fixtures/eapo_responses.txt` holds made-up profiles and the responses that E-APO's own code computed for them. E-APO's code itself can't be in the repository because of its license.
+- An assertion failure ends the test run with an error instead of opening a dialog box.
+
 ## Build and release
 
 - `scripts/build_app.bat` builds the app, `build_installer.bat` packages it with Inno Setup (`installer.iss`). Both get the Qt and MSVC environment from `scripts/build_env.bat`.
-- CI builds the installer on every push. A pushed tag also publishes a release with it.
+- `scripts/build_tests.bat` and `scripts/run_tests.bat` build and run the tests.
+- CI runs the tests in Debug and Release and builds the installer on every push. A pushed tag also publishes a release with it.

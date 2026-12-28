@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <memory>
+#include <vector>
 
 // Base filter interface
 class IFilter {
@@ -147,3 +148,6 @@ private:
 };
 
 using FilterUniquePtr = std::unique_ptr<IFilter>;
+
+// Combined response of all enabled filters, in dB at each of the given frequencies
+std::vector<double> calculateFrequencyResponse(const std::vector<FilterUniquePtr>& filters, const std::vector<double>& frequencies, double sampleRate);

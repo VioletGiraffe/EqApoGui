@@ -33,7 +33,7 @@
 
 #include <algorithm>
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
+MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWindow(parent), _config(configFolder)
 {
 	setWindowTitle(QString{"Equalizer APO Profile Selector v"} + VersionString);
 	QWidget* centralWidget = new QWidget(this);

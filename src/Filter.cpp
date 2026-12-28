@@ -177,3 +177,33 @@ QString UnsupportedFilter::displayName() const
 {
 	return (_noOp ? "[Ignored] " : "[Unsupported] ") + _originalLine;
 }
+
+std::vector<double> calculateFrequencyResponse(
+	const std::vector<FilterUniquePtr>& filters,
+	const std::vector<double>& frequencies,
+	double sampleRate)
+{
+	std::vector<double> response(frequencies.size(), 0.0);
+
+	for (const auto& filter : filters)
+	{
+		if (!filter->isEnabled())
+			continue;
+
+		if (auto* preamp = dynamic_cast<PreampFilter*>(filter.get()))
+		{
+			// Preamp just adds a constant gain
+			for (size_t i = 0; i < response.size(); ++i)
+				response[i] += preamp->gain();
+		}
+		else if (auto* biquad = dynamic_cast<BiquadFilter*>(filter.get()))
+		{
+			const BiquadCoefficients coef = biquad->coefficients(sampleRate);
+			for (size_t i = 0; i < frequencies.size(); ++i)
+				response[i] += coef.gainDbAt(frequencies[i], sampleRate);
+		}
+		// Unsupported filters and comments contribute nothing
+	}
+
+	return response;
+}

@@ -18,7 +18,7 @@ class QWidget;
 
 class MainWindow final : public QMainWindow {
 public:
-	MainWindow(QWidget* parent = nullptr);
+	explicit MainWindow(const QString& configFolder, QWidget* parent = nullptr);
 
 private:
 	void createNewConfig();

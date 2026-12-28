@@ -5,7 +5,7 @@
 int main(int argc, char* argv[])
 {
 	QApplication app(argc, argv);
-	MainWindow w;
+	MainWindow w{ "C:/Program Files/EqualizerAPO/config" };
 	w.show();
 	return app.exec();
 }

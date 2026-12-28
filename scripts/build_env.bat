@@ -1,6 +1,6 @@
 @echo off
 
-:: Prepares the caller's environment for a qmake build, for build_app.bat and build_installer.bat. Exit code 2 when it is incomplete.
+:: Prepares the caller's environment for a qmake build, for build_app.bat, build_tests.bat and build_installer.bat. Exit code 2 when it is incomplete.
 :: The Qt kit comes from qt_kit.bat (QT_ROOT_DIR); the MSVC environment is set up through vswhere unless cl
 :: is already on PATH, as it is on CI.
 :: No setlocal: the caller keeps the result.

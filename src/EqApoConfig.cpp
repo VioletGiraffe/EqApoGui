@@ -18,6 +18,10 @@ static void setLineCommented(QByteArray& line, bool commented)
 		line = line.trimmed().mid(1).trimmed();
 }
 
+EqApoConfig::EqApoConfig(const QString& configFolder) : _configFolder(configFolder)
+{
+}
+
 std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 {
 	_lines.clear();
