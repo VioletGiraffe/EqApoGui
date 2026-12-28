@@ -3,6 +3,7 @@
 #include "Filter.h"
 #include "ProfileParser.h"
 
+#include <QCryptographicHash>
 #include <QFile>
 #include <QRegularExpression>
 #include <QThread>
@@ -19,6 +20,24 @@ static bool tryOpenFile(QFile& file, QIODevice::OpenMode mode)
 		QThread::msleep(20);
 	}
 	return false;
+}
+
+static std::expected<QByteArray, QString> readFile(const QString& filePath)
+{
+	QFile file(filePath);
+	if (!tryOpenFile(file, QIODevice::ReadOnly))
+		return std::unexpected("Failed to open " + filePath + " for reading: " + file.errorString());
+
+	QByteArray contents = file.readAll();
+	if (file.error() != QFile::NoError)
+		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
+
+	return contents;
+}
+
+static QByteArray hashOf(const QByteArray& contents)
+{
+	return QCryptographicHash::hash(contents, QCryptographicHash::Sha256);
 }
 
 // Comments the line out or uncomments it. Requires that the line isn't in the requested state yet.
@@ -38,20 +57,18 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 	_preampState = {};
 	_preampLine = -1;
 
-	QFile configFile(_configFolder + "/config.txt");
-	if (!configFile.open(QIODevice::ReadOnly))
-		return std::unexpected("Failed to open config for reading: " + configFile.fileName());
+	auto contents = readFile(_configFolder + "/config.txt");
+	if (!contents)
+		return std::unexpected(contents.error());
 
-	QByteArray content = configFile.readAll();
-	if (configFile.error() != QFile::NoError)
-		return std::unexpected("Error while reading config: " + configFile.errorString());
+	_fileHash = hashOf(*contents);
 
-	if (content.startsWith("\xEF\xBB\xBF"))
-		content.remove(0, 3); // E-APO doesn't recognize the first line of a file with a BOM
-	if (content.endsWith('\n'))
-		content.chop(1);
+	if (contents->startsWith("\xEF\xBB\xBF"))
+		contents->remove(0, 3); // E-APO doesn't recognize the first line of a file with a BOM
+	if (contents->endsWith('\n'))
+		contents->chop(1);
 
-	_lines = content.split('\n');
+	_lines = contents->split('\n');
 
 	// The key is matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':'
 	static const QRegularExpression reInclude(R"(^Include\s*:\s*(.+))");
@@ -170,10 +187,22 @@ void EqApoConfig::setPreampGain(double gain, bool enabled)
 	_preampState = { .gain = gain, .enabled = enabled };
 }
 
-std::expected<void, QString> EqApoConfig::saveState() noexcept
+std::expected<EqApoConfig::SaveResult, QString> EqApoConfig::saveState() noexcept
 {
 	if (_preampLine < 0)
 		return std::unexpected("config.txt was not loaded, so it can't be saved without losing its contents.");
 
-	return saveConfigFile(_configFolder + "/config.txt", _lines.join("\r\n") + "\r\n");
+	const QString filePath = _configFolder + "/config.txt";
+	const auto currentContents = readFile(filePath);
+	if (!currentContents)
+		return std::unexpected(currentContents.error());
+	if (hashOf(*currentContents) != _fileHash)
+		return SaveResult::FileChangedExternally;
+
+	const QByteArray contents = _lines.join("\r\n") + "\r\n";
+	if (const auto result = saveConfigFile(filePath, contents); !result)
+		return std::unexpected(result.error());
+
+	_fileHash = hashOf(contents);
+	return SaveResult::Saved;
 }

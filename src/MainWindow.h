@@ -24,7 +24,7 @@ private:
 	void applyPreamp();
 	void applyProfileSelection();
 	void saveConfig();
-	void loadConfig();
+	bool loadConfig(); // Reports a failure to the user
 	void editConfigTxt();
 	void editFile(QString fileName);
 	void filterProfiles(const QString& searchText);
@@ -33,6 +33,7 @@ private:
 private:
 	EqApoConfig _config;
 	std::vector<QRadioButton*> profileButtons;
+	bool _saveProblemPending = false; // saveConfig() has queued a message about a failed save or an external change
 
 	QCheckBox* preampCheck = nullptr;
 	QDoubleSpinBox* preampSpin = nullptr;

@@ -28,16 +28,22 @@ public:
 	[[nodiscard]] PreampState preamp() const;
 
 
-	// Writes to the config folder only: reloadConfig() must follow, or the next saveState() removes the new profile from config.txt
+	// Requires the loaded config to match the file. Writes to the config folder only: reloadConfig() must follow.
 	[[nodiscard]] std::expected<QString /* filepath */, QString> createNewProfile(const QString& name) noexcept;
 	void setProfileEnabled(size_t index, bool enabled);
 	void setPreampGain(double gain, bool enabled); // Requires a loaded config
-	[[nodiscard]] std::expected<void, QString> saveState() noexcept;
+
+	enum class SaveResult {
+		Saved,
+		FileChangedExternally // Nothing was written: config.txt is not as it was last loaded or saved, reloadConfig() is needed
+	};
+	[[nodiscard]] std::expected<SaveResult, QString> saveState() noexcept;
 
 private:
 	const QString _configFolder = "C:/Program Files/EqualizerAPO/config";
 
 	QByteArrayList _lines; // config.txt without line endings; raw bytes, because the file may contain text that isn't UTF-8
+	QByteArray _fileHash; // Hash of config.txt as it was last loaded or saved
 
 	std::vector<EqProfile> _profiles;
 	std::vector<qsizetype> _profileLines; // Index in _lines for each item of _profiles

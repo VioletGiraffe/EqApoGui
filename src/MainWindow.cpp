@@ -154,6 +154,10 @@ void MainWindow::createNewConfig()
 	if (fileName.isEmpty())
 		return;
 
+	// createNewProfile() looks for the profile in the loaded list, so the list must match the file
+	if (!loadConfig())
+		return;
+
 	const auto result = _config.createNewProfile(fileName);
 	if (!result.has_value())
 	{
@@ -186,11 +190,27 @@ void MainWindow::applyProfileSelection()
 
 void MainWindow::saveConfig()
 {
-	if (const auto result = _config.saveState(); !result)
-		QMessageBox::critical(this, "Error", result.error());
+	const auto result = _config.saveState();
+	if (result == EqApoConfig::SaveResult::Saved || _saveProblemPending)
+		return;
+
+	// This runs inside a signal of the control that the user is operating. Once the signal returns, the control continues with
+	// the state it had before: after a message box or a reload here, a spin box could keep stepping with no key held.
+	// Both are queued for that reason, once per problem, because one key press can try to save several times.
+	_saveProblemPending = true;
+	QMetaObject::invokeMethod(this, [this, result] {
+		_saveProblemPending = false;
+		if (!result)
+			QMessageBox::critical(this, "Error", result.error());
+		else if (loadConfig())
+		{
+			QMessageBox::information(this, "Configuration reloaded",
+				"config.txt was changed outside this program, so it has been reloaded.\nYour last change was not applied. Please make it again.");
+		}
+	}, Qt::QueuedConnection);
 }
 
-void MainWindow::loadConfig()
+bool MainWindow::loadConfig()
 {
 	// Filling in the controls must not save the config
 	const QSignalBlocker groupBlocker(profileButtonGroup);
@@ -201,6 +221,7 @@ void MainWindow::loadConfig()
 	{
 		profileButtonGroup->removeButton(btn);
 		scrollLayout->removeWidget(btn);
+		btn->hide(); // A message box shown before control returns to the event loop delays the deletion
 		btn->deleteLater();
 	}
 
@@ -224,6 +245,10 @@ void MainWindow::loadConfig()
 
 			if (!checked)
 				return;
+
+			// The group signals this button's change after this slot, and that saves the whole selection.
+			// The buttons unchecked here must not save too: that would make E-APO load a config with no active profile in between.
+			const QSignalBlocker groupBlocker(profileButtonGroup);
 			for (auto* button : profileButtons)
 			{
 				if (button != profileRadio)
@@ -269,10 +294,16 @@ void MainWindow::loadConfig()
 	preampCheck->setChecked(preamp.enabled);
 	preampCheck->setEnabled(result.has_value());
 
-	QTimer::singleShot(0, this, [this, lastCheckedButton] {
-		if (lastCheckedButton)
+	if (lastCheckedButton)
+	{
+		// The button is the context: the next loadConfig() call can delete it before the timer fires
+		QTimer::singleShot(0, lastCheckedButton, [this, lastCheckedButton] {
 			scrollArea->ensureWidgetVisible(lastCheckedButton);
-	});
+		});
+	}
+
+	filterProfiles(searchEdit->text());
+	return result.has_value();
 }
 
 void MainWindow::editConfigTxt()
