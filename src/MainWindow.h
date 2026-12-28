@@ -21,7 +21,9 @@ public:
 
 private:
 	void createNewConfig();
-	void applyChanges();
+	void applyPreamp();
+	void applyProfileSelection();
+	void saveConfig();
 	void loadConfig();
 	void editConfigTxt();
 	void editFile(QString fileName);

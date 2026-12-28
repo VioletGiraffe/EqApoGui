@@ -1,12 +1,13 @@
 #include "EqApoConfig.h"
+#include "Filter.h"
 #include "ProfileParser.h"
 
 #include <QFile>
 #include <QRegularExpression>
-#include <QTextStream>
 #include <QThread>
 
 #include <algorithm>
+#include <cassert>
 
 static bool tryOpenFile(QFile& file, QIODevice::OpenMode mode)
 {
@@ -19,53 +20,75 @@ static bool tryOpenFile(QFile& file, QIODevice::OpenMode mode)
 	return false;
 }
 
+// Comments the line out or uncomments it. Requires that the line isn't in the requested state yet.
+static void setLineCommented(QByteArray& line, bool commented)
+{
+	if (commented)
+		line.prepend('#');
+	else
+		line = line.trimmed().mid(1).trimmed();
+}
+
 std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 {
+	_lines.clear();
 	_profiles.clear();
+	_profileLines.clear();
 	_preampState = {};
+	_preampLine = -1;
 
 	QFile configFile(_configFolder + "/config.txt");
-	if (!configFile.open(QIODevice::ReadOnly | QIODevice::Text))
+	if (!configFile.open(QIODevice::ReadOnly))
 		return std::unexpected("Failed to open config for reading: " + configFile.fileName());
 
-	QTextStream in(&configFile);
-	in.setEncoding(QStringConverter::Utf8);
+	QByteArray content = configFile.readAll();
+	if (configFile.error() != QFile::NoError)
+		return std::unexpected("Error while reading config: " + configFile.errorString());
+
+	if (content.startsWith("\xEF\xBB\xBF"))
+		content.remove(0, 3); // E-APO doesn't recognize the first line of a file with a BOM
+	if (content.endsWith('\n'))
+		content.chop(1);
+
+	_lines = content.split('\n');
 
 	// The key is matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':'
 	static const QRegularExpression reInclude(R"(^Include\s*:\s*(.+))");
 
-	QString line;
-	while (in.readLineInto(&line))
+	for (qsizetype i = 0; i < _lines.size(); ++i)
 	{
-		line = line.trimmed();
-		if (line.isEmpty())
-			continue;
+		QByteArray& line = _lines[i];
+		while (line.endsWith('\r'))
+			line.chop(1);
 
-		const bool isCommented = line.startsWith("#");
-		const QString cleanLine = isCommented ? line.mid(1).trimmed() : line;
+		const QByteArray trimmedLine = line.trimmed();
+		const bool isCommented = trimmedLine.startsWith('#');
+		const QString cleanLine = QString::fromUtf8(isCommented ? trimmedLine.mid(1) : trimmedLine).trimmed();
 
-		if (const auto preamp = ProfileParser::parsePreampLine(cleanLine); preamp.isPreampLine)
+		if (const auto preamp = ProfileParser::parsePreampLine(cleanLine); preamp.gain.has_value())
 		{
-			if (!preamp.gain.has_value())
-				return std::unexpected("Failed to parse preamp gain from the line\n" + cleanLine);
-
-			_preampState.gain = *preamp.gain;
-			_preampState.enabled = !isCommented;
+			// With several preamp lines, the first active one is used, or the first one if none are active
+			if (_preampLine < 0 || (!isCommented && !_preampState.enabled))
+			{
+				_preampState = { .gain = *preamp.gain, .enabled = !isCommented };
+				_preampLine = i;
+			}
 		}
 		else if (const auto includeMatch = reInclude.match(cleanLine); includeMatch.hasMatch())
 		{
 			_profiles.emplace_back(includeMatch.captured(1).trimmed(), !isCommented);
+			_profileLines.push_back(i);
 		}
-		else
-			return std::unexpected("Unknown line in the config: " + line);
 	}
 
-	if (in.status() != QTextStream::Ok && in.status() != QTextStream::ReadPastEnd)
-		return std::unexpected("Error while reading config: " + configFile.errorString());
-
-	configFile.close();
-	if (configFile.error() != QFile::NoError)
-		return std::unexpected("Error closing config after reading: " + configFile.errorString());
+	if (_preampLine < 0)
+	{
+		// At the top: a Device or Channel line would limit a preamp below it to that device or channel
+		_lines.prepend("#Preamp: 0 dB");
+		_preampLine = 0;
+		for (qsizetype& lineIndex : _profileLines)
+			++lineIndex;
+	}
 
 	return {}; // Success
 }
@@ -105,16 +128,18 @@ std::expected<QString, QString> EqApoConfig::createNewProfile(const QString& nam
 	// Append the new config to config.txt as a commented Include so it appears in the UI
 	{
 		QFile cfg(configFolder() + "/config.txt");
-		if (!tryOpenFile(cfg, QIODevice::Append | QIODevice::Text))
+		if (!tryOpenFile(cfg, QIODevice::ReadWrite))
 			return std::unexpected("Failed to open config.txt for appending: " + cfg.errorString());
 
 		const QString includeLine = QString("#Include: %1\r\n").arg(fileName);
 
-		const bool includeExists = std::find_if(_profiles.begin(), _profiles.end(), [&](const EqProfile& item) -> bool { return item.name.compare(name, Qt::CaseInsensitive) == 0; }) != _profiles.end();
+		const bool includeExists = std::find_if(_profiles.begin(), _profiles.end(), [&](const EqProfile& item) -> bool { return item.name.compare(fileName, Qt::CaseInsensitive) == 0; }) != _profiles.end();
 		if (includeExists)
 			return filePath; // Success and do nothing
 
-		cfg.write(includeLine.toUtf8());
+		const bool lastLineUnterminated = cfg.size() > 0 && cfg.seek(cfg.size() - 1) && cfg.peek(1) != "\n";
+		cfg.seek(cfg.size());
+		cfg.write((lastLineUnterminated ? "\r\n" : "") + includeLine.toUtf8());
 		if (cfg.error() != QFile::NoError)
 			return std::unexpected("Failed to write to config.txt: " + cfg.errorString());
 	}
@@ -124,36 +149,36 @@ std::expected<QString, QString> EqApoConfig::createNewProfile(const QString& nam
 
 void EqApoConfig::setProfileEnabled(size_t index, bool enabled)
 {
+	if (_profiles[index].enabled == enabled)
+		return;
+
+	setLineCommented(_lines[_profileLines[index]], !enabled);
 	_profiles[index].enabled = enabled;
 }
 
 void EqApoConfig::setPreampGain(double gain, bool enabled)
 {
-	_preampState.gain = gain;
-	_preampState.enabled = enabled;
+	assert(_preampLine >= 0);
+
+	QByteArray& line = _lines[_preampLine];
+	if (gain != _preampState.gain)
+		line = (enabled ? "" : "#") + PreampFilter{ gain }.toConfigLine().toUtf8();
+	else if (enabled != _preampState.enabled)
+		setLineCommented(line, !enabled);
+
+	_preampState = { .gain = gain, .enabled = enabled };
 }
 
 std::expected<void, QString> EqApoConfig::saveState() noexcept
 {
+	if (_preampLine < 0)
+		return std::unexpected("config.txt was not loaded, so it can't be saved without losing its contents.");
+
 	QFile configFile(_configFolder + "/config.txt");
 	if (!tryOpenFile(configFile, QFile::WriteOnly))
 		return std::unexpected("Failed to open config for writing: " + configFile.errorString());
 
-	QString preampLine = QString("Preamp: %1 dB\r\n").arg(_preampState.gain, 0, 'f', 1);
-	if (!_preampState.enabled)
-		preampLine.prepend("#"); // Comment out if disabled
-	configFile.write(preampLine.toLatin1());
-
-	// Profiles
-	for (const EqProfile& profile: std::as_const(_profiles))
-	{
-		QString line = "Include: " + profile.name + "\r\n";
-		if (!profile.enabled)
-			line.prepend('#');
-
-		configFile.write(line.toUtf8());
-	}
-
+	configFile.write(_lines.join("\r\n") + "\r\n");
 	configFile.close();
 	if (configFile.error() != QFile::NoError)
 		return std::unexpected("Error writing to the config file: " + configFile.errorString());

@@ -25,6 +25,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -119,10 +120,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
 	loadConfig();
 
-	connect(profileButtonGroup, &QButtonGroup::buttonToggled, this, &MainWindow::applyChanges);
-	connect(preampCheck, &QCheckBox::toggled, this, &MainWindow::applyChanges);
+	connect(profileButtonGroup, &QButtonGroup::buttonToggled, this, &MainWindow::applyProfileSelection);
+	connect(preampCheck, &QCheckBox::toggled, this, &MainWindow::applyPreamp);
 	connect(preampCheck, &QCheckBox::toggled, preampSpin, &QDoubleSpinBox::setEnabled);
-	connect(preampSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::applyChanges);
+	connect(preampSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::applyPreamp);
 
 	// Search functionality
 	connect(searchEdit, &QLineEdit::textChanged, this, &MainWindow::filterProfiles);
@@ -165,23 +166,37 @@ void MainWindow::createNewConfig()
 	editFile(result.value());
 }
 
-void MainWindow::applyChanges()
+void MainWindow::applyPreamp()
+{
+	_config.setPreampGain(preampSpin->value(), preampCheck->isChecked());
+	saveConfig();
+}
+
+void MainWindow::applyProfileSelection()
 {
 	assert(profileButtons.size() == _config.profiles().size());
 
-	_config.setPreampGain(preampSpin->value(), preampCheck->isChecked());
 	for (size_t i = 0; i < profileButtons.size(); ++i)
 	{
 		auto* btn = profileButtons[i];
 		_config.setProfileEnabled(i, btn->isChecked());
 	}
+	saveConfig();
+}
 
+void MainWindow::saveConfig()
+{
 	if (const auto result = _config.saveState(); !result)
 		QMessageBox::critical(this, "Error", result.error());
 }
 
 void MainWindow::loadConfig()
 {
+	// Filling in the controls must not save the config
+	const QSignalBlocker groupBlocker(profileButtonGroup);
+	const QSignalBlocker preampCheckBlocker(preampCheck);
+	const QSignalBlocker preampSpinBlocker(preampSpin);
+
 	for (auto* btn : profileButtons)
 	{
 		profileButtonGroup->removeButton(btn);
@@ -252,6 +267,7 @@ void MainWindow::loadConfig()
 	preampSpin->setValue(preamp.gain);
 	preampSpin->setEnabled(preamp.enabled);
 	preampCheck->setChecked(preamp.enabled);
+	preampCheck->setEnabled(result.has_value());
 
 	QTimer::singleShot(0, this, [this, lastCheckedButton] {
 		if (lastCheckedButton)
