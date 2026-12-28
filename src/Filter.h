@@ -49,7 +49,7 @@ enum class BiquadType {
 enum class WidthKind {
 	Default,
 	Q,
-	BandwidthOct, // "BW Oct <n>" - peaking and notch, ignored by E-APO for shelves
+	BandwidthOct, // "BW Oct <n>" - ignored by E-APO for shelves
 	SlopeDb       // "<n> dB" right after the type token - shelves only
 };
 
@@ -97,8 +97,8 @@ public:
 	bool requiresWidth() const { return _type == BiquadType::Peaking || _type == BiquadType::AllPass; } // no E-APO default width for these
 	QString typeToken() const;
 
-	// A direct port of E-APO's BiQuad::BiQuad() (RBJ Audio EQ Cookbook formulas)
-	// plus the corner frequency adjustment from BiQuadFilter::initialize()
+	// The formulas of the RBJ Audio EQ Cookbook (https://www.w3.org/TR/audio-eq-cookbook/),
+	// with E-APO's default widths and its corner frequency for LS and HS
 	BiquadCoefficients coefficients(double sampleRate = 48000.0) const;
 
 private:

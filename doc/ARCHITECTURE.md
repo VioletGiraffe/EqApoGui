@@ -33,7 +33,7 @@ There are two kinds of files, with separate code for each:
 
 ## Profiles
 
-- The parser follows E-APO's own rules, including its quirks, so that a line means the same in both programs. The references are `BiQuadFilterFactory.cpp`, `PreampFilterFactory.cpp` and `FilterEngine.cpp` in the E-APO sources (GitHub mirror: `mirror/equalizerapo`).
+- The parser follows E-APO's own rules, including its quirks, so that a line means the same in both programs. The code is our own: E-APO is under the GPL, so look up its behavior, but don't copy its code. The references for the behavior are `BiQuadFilterFactory.cpp`, `PreampFilterFactory.cpp` and `FilterEngine.cpp` in the E-APO sources (GitHub mirror: `mirror/equalizerapo`).
 - Every line becomes an `IFilter`, in file order:
   - `PreampFilter`
   - `BiquadFilter`: all biquad types of E-APO. The width is kept in the form the file uses (Q, bandwidth, slope or none), because each form has its own rules in E-APO.
@@ -41,7 +41,7 @@ There are two kinds of files, with separate code for each:
   - `UnsupportedFilter`: any other command; its text is kept. A profile with an active one is refused, because the drawn curve would be wrong. Placeholders without an effect (`Filter: ON None`) are allowed.
 - Before saving, the editor compares the file with the hash from when it was opened. If the file was changed since, it asks whether to overwrite it.
 - A disabled filter is saved as a commented-out line. `OFF` is read as disabled too; E-APO itself ignores such lines.
-- `BiquadFilter::coefficients()` is a port of `BiQuad.cpp` and `BiQuadFilter.cpp` of E-APO. The coefficients depend on the sample rate, so the editor uses the rate of the default output device.
+- `BiquadFilter::coefficients()` uses the formulas of the RBJ Audio EQ Cookbook, as E-APO does, with E-APO's default widths and corner frequencies. The coefficients depend on the sample rate, so the editor uses the rate of the default output device.
 
 ## Saving
 

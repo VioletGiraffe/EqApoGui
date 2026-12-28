@@ -7,20 +7,25 @@
 #include <algorithm>
 #include <iterator>
 
-// Port of E-APO's BiQuadFilterFactory::getFreq(). Returns -1 on parse failure, same as E-APO.
-static double parseFreq(QString s)
+// Matches the first "<name> <number> <unit>" in a filter line and captures the number. The spaces around the number are optional, as in E-APO.
+// name and unit are regular expressions, extraNumberChars is added to the characters allowed in the number.
+static QRegularExpression parameterPattern(const QString& name, const QString& unit, const QString& extraNumberChars = {})
 {
-	s.remove(QChar(0x00A0)); // remove thousands separator for locales utilizing non-breaking space
+	return QRegularExpression(name + "\\s*([\\d.eE+\\-" + extraNumberChars + "]+)\\s*" + unit);
+}
+
+// Returns -1 if the text isn't a number
+static double parseFrequency(QString text)
+{
+	text.remove(QChar::Nbsp); // Some locales separate the thousands with it
+
+	// Room EQ Wizard separates the thousands with a dot, so E-APO reads a dot before exactly three final digits as such a separator
+	static const QRegularExpression thousandsDot(R"(^([^.eE]+)\.(\d{3})$)");
+	text.replace(thousandsDot, "\\1\\2");
+
 	bool ok = false;
-	double result = s.toDouble(&ok);
-	if (!ok)
-		return -1.0;
-
-	// "1.234" (dot exactly 3 from the end, no exponent) is interpreted as a thousands separator because of Room EQ Wizard
-	if (s.length() >= 5 && !s.contains('e') && !s.contains('E') && s[s.length() - 4] == '.')
-		result *= 1000.0;
-
-	return result;
+	const double frequency = text.toDouble(&ok);
+	return ok ? frequency : -1.0;
 }
 
 std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& filePath)
@@ -87,8 +92,8 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 	}
 
 	// Filter lines: both "Filter:" and the numbered "Filter 1:" form.
-	// Matching mirrors E-APO's BiQuadFilterFactory.cpp (case-sensitive keywords and type tokens),
-	// with one extension: OFF (which E-APO simply ignores) and a comment prefix both mean "disabled".
+	// Keywords and filter types are case-sensitive, as in E-APO.
+	// One extension: OFF (which E-APO simply ignores) and a comment prefix both mean "disabled".
 	if (cleanLine.startsWith("Filter"))
 	{
 		static const QRegularExpression reHeader(R"(^Filter\s*[0-9]*\s*:\s*(ON|OFF)\s+([A-Za-z]+))");
@@ -124,43 +129,39 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 		QString params = cleanLine.mid(header.capturedEnd(2));
 		params.replace(',', '.'); // E-APO accepts comma as decimal mark
 
-		static const QRegularExpression reFc(R"(\s+Fc\s*([-+0-9.eE\x{00A0}]+)\s*H\s*z)"); // yes, E-APO really allows "H z"
-		static const QRegularExpression reGain(R"(\s+Gain\s*([-+0-9.eE]+)\s*dB)");
-		static const QRegularExpression reQ(R"(\s+Q\s*([-+0-9.eE]+))");
-		static const QRegularExpression reBw(R"(\s+BW\s+Oct\s*([-+0-9.eE]+))");
-		static const QRegularExpression reSlope(R"(^\s*([-+0-9.eE]+)\s*dB)"); // shelf slope immediately follows the type token
+		static const QRegularExpression frequencyPattern = parameterPattern("\\sFc", "H\\s*z", "\\x{00A0}"); // yes, E-APO really allows "H z"
+		static const QRegularExpression gainPattern = parameterPattern("\\sGain", "dB");
+		static const QRegularExpression qPattern = parameterPattern("\\sQ", "");
+		static const QRegularExpression bandwidthPattern = parameterPattern("\\sBW\\s+Oct", "");
+		static const QRegularExpression slopePattern = parameterPattern("^", "dB"); // The slope directly follows the filter type
 
-		const auto fcMatch = reFc.match(params);
-		if (!fcMatch.hasMatch())
+		const QString fcText = frequencyPattern.match(params).captured(1);
+		if (fcText.isEmpty())
 			return errorOrComment("No Fc in filter line: " + line);
-		const double fc = parseFreq(fcMatch.captured(1));
+		const double fc = parseFrequency(fcText);
 
-		double gain = 0.0;
-		const bool needsGain = type == BiquadType::Peaking || isShelf;
-		if (const auto gainMatch = reGain.match(params); gainMatch.hasMatch())
-			gain = gainMatch.captured(1).toDouble(); // stored but unused for types where E-APO ignores gain
-		else if (needsGain)
+		// Stored for every type, but E-APO uses it only for peaking filters and shelves
+		const QString gainText = gainPattern.match(params).captured(1);
+		if (gainText.isEmpty() && (type == BiquadType::Peaking || isShelf))
 			return errorOrComment("No gain in filter line: " + line);
+		const double gain = gainText.toDouble();
 
 		// Width: Q, or bandwidth in octaves (except shelves), or slope in dB (shelves only) - later ones take precedence, as in E-APO
 		WidthKind widthKind = WidthKind::Default;
 		double width = 0.0;
-		if (const auto qMatch = reQ.match(params); qMatch.hasMatch())
-		{
-			widthKind = WidthKind::Q;
-			width = qMatch.captured(1).toDouble();
-		}
-		if (const auto bwMatch = reBw.match(params); bwMatch.hasMatch() && !isShelf)
-		{
-			widthKind = WidthKind::BandwidthOct;
-			width = bwMatch.captured(1).toDouble();
-		}
-		if (const auto slopeMatch = reSlope.match(params); slopeMatch.hasMatch() && isShelf)
-		{
-			widthKind = WidthKind::SlopeDb;
-			width = slopeMatch.captured(1).toDouble();
-		}
-		if (width == 0.0) // an explicit zero behaves as "not specified" in E-APO
+		const auto useWidthIfGiven = [&](WidthKind kind, const QRegularExpression& pattern) {
+			if (const auto match = pattern.match(params); match.hasMatch())
+			{
+				widthKind = kind;
+				width = match.captured(1).toDouble();
+			}
+		};
+		useWidthIfGiven(WidthKind::Q, qPattern);
+		if (isShelf)
+			useWidthIfGiven(WidthKind::SlopeDb, slopePattern);
+		else
+			useWidthIfGiven(WidthKind::BandwidthOct, bandwidthPattern);
+		if (width == 0.0) // E-APO treats a Q or a slope of zero as not given
 			widthKind = WidthKind::Default;
 
 		if (widthKind == WidthKind::Default && (type == BiquadType::Peaking || type == BiquadType::AllPass))

@@ -96,132 +96,66 @@ double BiquadCoefficients::gainDbAt(double frequency, double sampleRate) const
 
 BiquadCoefficients BiquadFilter::coefficients(double sampleRate) const
 {
-	const double gain = hasGain() ? _gain : 0.0;
-	const double A = std::pow(10.0, (_type == BiquadType::Peaking || isShelf()) ? gain / 40.0 : gain / 20.0);
+	const double A = std::pow(10.0, _gain / 40.0); // Used only by the types that have a gain
+	const double shelfFactor = A + 1.0 / A; // The cookbook relates the slope S of a shelf to Q: 1/Q^2 = shelfFactor * (1/S - 1) + 2
 
-	// Resolve the width into Q / shelf slope S / bandwidth in octaves, applying E-APO's defaults when not specified
-	enum class WidthMode { Q, S, Bandwidth };
-	WidthMode mode = WidthMode::Q;
-	double widthValue = 0.0;
-	switch (_widthKind)
+	double inverseS = 1.0 / 0.9; // E-APO's default
+	if (_widthKind == WidthKind::SlopeDb)
+		inverseS = 12.0 / _width; // E-APO's 12 dB per octave stand for S = 1
+	else if (_widthKind == WidthKind::Q)
+		inverseS = (1.0 / (_width * _width) - 2.0) / shelfFactor + 1.0;
+
+	double centerFrequency = _fc;
+	if (isShelf() && !_shelfUsesCenterFreq && _widthKind != WidthKind::Default) // E-APO ignores the difference if no width is given
 	{
-	case WidthKind::Default:
-		if (isShelf())
-		{
-			mode = WidthMode::S;
-			widthValue = 0.9; // E-APO: "found out by experimentation with RoomEQWizard"
-		}
-		else if (_type == BiquadType::Notch)
-			widthValue = 30.0;
-		else
-			widthValue = 1.0 / std::numbers::sqrt2; // LP/HP/BP; PK/AP never come here (parser and UI guarantee an explicit width)
-		break;
-	case WidthKind::Q:
-		widthValue = _width;
-		break;
-	case WidthKind::BandwidthOct:
-		mode = WidthMode::Bandwidth;
-		widthValue = _width;
-		break;
-	case WidthKind::SlopeDb:
-		mode = WidthMode::S;
-		widthValue = _width / 12.0; // S = 1 at the maximum slope of 12 dB
-		break;
+		// Fc is the corner of an idealized shelf: its slope is a straight line of S * 40 * log10(2), or about S * 12, dB per octave.
+		// The corner is the end of that line at full gain, and the center is halfway along it.
+		const double slopeOctaves = std::abs(_gain) * inverseS / (40.0 * std::log10(2.0));
+		centerFrequency *= std::exp2((_type == BiquadType::LowShelf ? slopeOctaves : -slopeOctaves) / 2.0);
 	}
 
-	// LS/HS (unlike LSC/HSC) with an explicit width treat Fc as the corner frequency - convert to the RBJ center frequency
-	double fc = _fc;
-	if (isShelf() && !_shelfUsesCenterFreq && _widthKind != WidthKind::Default)
-	{
-		const double q = widthValue;
-		const double s = (mode == WidthMode::S) ? widthValue : 1.0 / ((1.0 / (q * q) - 2.0) / (A + 1.0 / A) + 1.0);
-		const double centerFreqFactor = std::pow(10.0, std::abs(gain) / 80.0 / s);
-		fc = (_type == BiquadType::LowShelf) ? fc * centerFreqFactor : fc / centerFreqFactor;
-	}
+	const double w0 = 2.0 * std::numbers::pi * centerFrequency / sampleRate;
+	const double cosW0 = std::cos(w0);
+	const double sinW0 = std::sin(w0);
 
-	const double omega = 2.0 * std::numbers::pi * fc / sampleRate;
-	const double sn = std::sin(omega);
-	const double cs = std::cos(omega);
+	double inverseQ = _type == BiquadType::Notch ? 1.0 / 30.0 : std::numbers::sqrt2; // E-APO's defaults. Peaking and all-pass always have a width.
+	if (_widthKind == WidthKind::Q)
+		inverseQ = 1.0 / _width;
+	else if (_widthKind == WidthKind::BandwidthOct)
+		inverseQ = 2.0 * std::sinh(std::numbers::ln2 / 2.0 * _width * w0 / sinW0);
+	else if (isShelf())
+		inverseQ = std::sqrt(shelfFactor * (inverseS - 1.0) + 2.0);
+	const double alpha = sinW0 / 2.0 * inverseQ;
 
-	double alpha = 0.0;
-	switch (mode)
-	{
-	case WidthMode::Q:         alpha = sn / (2.0 * widthValue); break;
-	case WidthMode::S:         alpha = sn / 2.0 * std::sqrt((A + 1.0 / A) * (1.0 / widthValue - 1.0) + 2.0); break;
-	case WidthMode::Bandwidth: alpha = sn * std::sinh(std::numbers::ln2 / 2.0 * widthValue * omega / sn); break;
-	}
-	const double beta = 2.0 * std::sqrt(A) * alpha;
-
-	BiquadCoefficients c{};
 	switch (_type)
 	{
-	case BiquadType::LowPass:
-		c.b0 = (1.0 - cs) / 2.0;
-		c.b1 = 1.0 - cs;
-		c.b2 = (1.0 - cs) / 2.0;
-		c.a0 = 1.0 + alpha;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha;
-		break;
-	case BiquadType::HighPass:
-		c.b0 = (1.0 + cs) / 2.0;
-		c.b1 = -(1.0 + cs);
-		c.b2 = (1.0 + cs) / 2.0;
-		c.a0 = 1.0 + alpha;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha;
-		break;
-	case BiquadType::BandPass:
-		c.b0 = alpha;
-		c.b1 = 0.0;
-		c.b2 = -alpha;
-		c.a0 = 1.0 + alpha;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha;
-		break;
-	case BiquadType::Notch:
-		c.b0 = 1.0;
-		c.b1 = -2.0 * cs;
-		c.b2 = 1.0;
-		c.a0 = 1.0 + alpha;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha;
-		break;
-	case BiquadType::AllPass:
-		c.b0 = 1.0 - alpha;
-		c.b1 = -2.0 * cs;
-		c.b2 = 1.0 + alpha;
-		c.a0 = 1.0 + alpha;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha;
-		break;
 	case BiquadType::Peaking:
-		c.b0 = 1.0 + alpha * A;
-		c.b1 = -2.0 * cs;
-		c.b2 = 1.0 - alpha * A;
-		c.a0 = 1.0 + alpha / A;
-		c.a1 = -2.0 * cs;
-		c.a2 = 1.0 - alpha / A;
-		break;
+		return { 1.0 + alpha * A, -2.0 * cosW0, 1.0 - alpha * A,   1.0 + alpha / A, -2.0 * cosW0, 1.0 - alpha / A };
+	case BiquadType::LowPass:
+		return { (1.0 - cosW0) / 2.0, 1.0 - cosW0, (1.0 - cosW0) / 2.0,   1.0 + alpha, -2.0 * cosW0, 1.0 - alpha };
+	case BiquadType::HighPass:
+		return { (1.0 + cosW0) / 2.0, -1.0 - cosW0, (1.0 + cosW0) / 2.0,   1.0 + alpha, -2.0 * cosW0, 1.0 - alpha };
+	case BiquadType::BandPass: // The variant with a peak gain of 0 dB
+		return { alpha, 0.0, -alpha,   1.0 + alpha, -2.0 * cosW0, 1.0 - alpha };
+	case BiquadType::Notch:
+		return { 1.0, -2.0 * cosW0, 1.0,   1.0 + alpha, -2.0 * cosW0, 1.0 - alpha };
+	case BiquadType::AllPass:
+		return { 1.0 - alpha, -2.0 * cosW0, 1.0 + alpha,   1.0 + alpha, -2.0 * cosW0, 1.0 - alpha };
 	case BiquadType::LowShelf:
-		c.b0 = A * ((A + 1.0) - (A - 1.0) * cs + beta);
-		c.b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cs);
-		c.b2 = A * ((A + 1.0) - (A - 1.0) * cs - beta);
-		c.a0 = (A + 1.0) + (A - 1.0) * cs + beta;
-		c.a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cs);
-		c.a2 = (A + 1.0) + (A - 1.0) * cs - beta;
-		break;
 	case BiquadType::HighShelf:
-		c.b0 = A * ((A + 1.0) + (A - 1.0) * cs + beta);
-		c.b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cs);
-		c.b2 = A * ((A + 1.0) + (A - 1.0) * cs - beta);
-		c.a0 = (A + 1.0) - (A - 1.0) * cs + beta;
-		c.a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cs);
-		c.a2 = (A + 1.0) - (A - 1.0) * cs - beta;
-		break;
+	{
+		// A high shelf is a low shelf mirrored in frequency: the signs of cos(w0), b1 and a1 are inverted
+		const double mirror = _type == BiquadType::LowShelf ? 1.0 : -1.0;
+		const double c = mirror * cosW0;
+		const double sum = A + 1.0, difference = A - 1.0;
+		const double damping = 2.0 * std::sqrt(A) * alpha;
+		return {
+			A * (sum - difference * c + damping), mirror * 2.0 * A * (difference - sum * c), A * (sum - difference * c - damping),
+			sum + difference * c + damping, mirror * -2.0 * (difference + sum * c), sum + difference * c - damping
+		};
 	}
-
-	return c;
+	}
+	return {};
 }
 
 QString CommentLine::toConfigLine() const
