@@ -30,6 +30,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
 	setWindowTitle(QString{"Equalizer APO Profile Selector v"} + VersionString);
@@ -176,14 +178,19 @@ void MainWindow::applyPreamp()
 	saveConfig();
 }
 
-void MainWindow::applyProfileSelection()
+void MainWindow::applyProfileSelection(const QAbstractButton* changedButton)
 {
 	assert(profileButtons.size() == _config.profiles().size());
 
+	const auto changed = std::find(profileButtons.begin(), profileButtons.end(), changedButton);
+	assert(changed != profileButtons.end());
+
+	// Only this section: another one can have several active profiles in the file, while its buttons show only one of them
+	const qsizetype section = _config.profiles()[changed - profileButtons.begin()].section;
 	for (size_t i = 0; i < profileButtons.size(); ++i)
 	{
-		auto* btn = profileButtons[i];
-		_config.setProfileEnabled(i, btn->isChecked());
+		if (_config.profiles()[i].section == section)
+			_config.setProfileEnabled(i, profileButtons[i]->isChecked());
 	}
 	saveConfig();
 }
@@ -217,28 +224,59 @@ bool MainWindow::loadConfig()
 	const QSignalBlocker preampCheckBlocker(preampCheck);
 	const QSignalBlocker preampSpinBlocker(preampSpin);
 
+	const auto removeFromList = [this](QWidget* widget) {
+		scrollLayout->removeWidget(widget);
+		widget->hide(); // A message box shown before control returns to the event loop delays the deletion
+		widget->deleteLater();
+	};
+
 	for (auto* btn : profileButtons)
 	{
 		profileButtonGroup->removeButton(btn);
-		scrollLayout->removeWidget(btn);
-		btn->hide(); // A message box shown before control returns to the event loop delays the deletion
-		btn->deleteLater();
+		removeFromList(btn);
+	}
+	for (auto* label : sectionLabels)
+	{
+		if (label)
+			removeFromList(label);
 	}
 
 	profileButtons.clear();
 	const auto result = _config.reloadConfig();
+	sectionLabels.assign(_config.sectionTitles().size(), nullptr);
 	if (!result)
 		QMessageBox::critical(this, "Error", result.error());
 
 	QWidget* lastCheckedButton = nullptr;
 
+	// The next free cell. Explicit, because the layout doesn't reuse the cells of removed widgets.
+	int row = 0;
+	int column = 0;
+
 	for (const auto& profile: _config.profiles())
 	{
+		const QString& sectionTitle = _config.sectionTitles()[profile.section];
+		if (auto*& label = sectionLabels[profile.section]; !label && !sectionTitle.isEmpty())
+		{
+			label = new QLabel(this);
+			label->setTextFormat(Qt::PlainText);
+			label->setText(sectionTitle);
+			label->setWordWrap(true);
+			label->setStyleSheet("color: gray;");
+
+			if (column > 0)
+			{
+				column = 0;
+				++row;
+			}
+			scrollLayout->addWidget(label, row++, 0, 1, -1); // -1: up to the last column
+		}
+
 		QString name = profile.name;
 		if (name.endsWith(".txt", Qt::CaseInsensitive))
 			name.chop(4);
 		QRadioButton* profileRadio = new QRadioButton(name, this);
-		connect(profileRadio, &QRadioButton::toggled, [this, profileRadio](bool checked) {
+		connect(profileRadio, &QRadioButton::toggled, [this, profileRadio, section{ profile.section }](bool checked) {
 			QFont f = profileRadio->font();
 			f.setBold(checked);
 			profileRadio->setFont(f);
@@ -249,10 +287,10 @@ bool MainWindow::loadConfig()
 			// The group signals this button's change after this slot, and that saves the whole selection.
 			// The buttons unchecked here must not save too: that would make E-APO load a config with no active profile in between.
 			const QSignalBlocker groupBlocker(profileButtonGroup);
-			for (auto* button : profileButtons)
+			for (size_t i = 0; i < profileButtons.size(); ++i)
 			{
-				if (button != profileRadio)
-					button->setChecked(false);
+				if (profileButtons[i] != profileRadio && _config.profiles()[i].section == section)
+					profileButtons[i]->setChecked(false);
 			}
 		});
 
@@ -263,7 +301,12 @@ bool MainWindow::loadConfig()
 		}
 		profileButtonGroup->addButton(profileRadio);
 		profileButtons.push_back(profileRadio);
-		scrollLayout->addWidget(profileRadio);
+		scrollLayout->addWidget(profileRadio, row, column);
+		if (++column == scrollLayout->columnCount())
+		{
+			column = 0;
+			++row;
+		}
 
 		profileRadio->setContextMenuPolicy(Qt::CustomContextMenu);
 		connect(profileRadio, &QWidget::customContextMenuRequested, this, [this, profileRadio, name{ profile.name }](QPoint pos) {
@@ -321,28 +364,32 @@ void MainWindow::editFile(QString fileName)
 
 void MainWindow::filterProfiles(const QString& searchText)
 {
-	if (searchText.isEmpty())
-	{
-		// Show all profiles
-		for (auto* btn : profileButtons)
-			btn->setVisible(true);
-		searchResultLabel->clear();
-		return;
-	}
-
 	const QString lowerSearch = searchText.toLower().remove(' ');
 	size_t visibleCount = 0;
+	std::vector<bool> sectionHasMatches(sectionLabels.size(), false);
 
-	for (auto* btn : profileButtons)
+	for (size_t i = 0; i < profileButtons.size(); ++i)
 	{
-		const bool matches = btn->text().toLower().remove(' ').contains(lowerSearch);
+		auto* btn = profileButtons[i];
+		const bool matches = btn->text().toLower().remove(' ').contains(lowerSearch); // An empty search matches every profile
 		btn->setVisible(matches);
 		if (matches)
+		{
 			++visibleCount;
+			sectionHasMatches[_config.profiles()[i].section] = true;
+		}
+	}
+
+	for (size_t i = 0; i < sectionLabels.size(); ++i)
+	{
+		if (sectionLabels[i])
+			sectionLabels[i]->setVisible(sectionHasMatches[i]);
 	}
 
 	// Update result label
-	if (visibleCount == 0)
+	if (searchText.isEmpty())
+		searchResultLabel->clear();
+	else if (visibleCount == 0)
 		searchResultLabel->setText("No matches");
 	else if (visibleCount == profileButtons.size())
 		searchResultLabel->setText(QString("All %1 profiles").arg(visibleCount));

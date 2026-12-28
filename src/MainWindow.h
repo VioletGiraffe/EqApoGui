@@ -5,6 +5,7 @@
 
 #include <vector>
 
+class QAbstractButton;
 class QButtonGroup;
 class QCheckBox;
 class QDoubleSpinBox;
@@ -22,7 +23,7 @@ public:
 private:
 	void createNewConfig();
 	void applyPreamp();
-	void applyProfileSelection();
+	void applyProfileSelection(const QAbstractButton* changedButton);
 	void saveConfig();
 	bool loadConfig(); // Reports a failure to the user
 	void editConfigTxt();
@@ -32,7 +33,8 @@ private:
 
 private:
 	EqApoConfig _config;
-	std::vector<QRadioButton*> profileButtons;
+	std::vector<QRadioButton*> profileButtons; // One per profile of _config, in the same order
+	std::vector<QLabel*> sectionLabels; // One per section of _config, null for a section without a title or without profiles
 	bool _saveProblemPending = false; // saveConfig() has queued a message about a failed save or an external change
 
 	QCheckBox* preampCheck = nullptr;

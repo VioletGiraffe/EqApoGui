@@ -54,6 +54,7 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 	_lines.clear();
 	_profiles.clear();
 	_profileLines.clear();
+	_sectionTitles = { QString{} };
 	_preampState = {};
 	_preampLine = -1;
 
@@ -70,8 +71,12 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 
 	_lines = contents->split('\n');
 
-	// The key is matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':'
+	// The keys are matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':'
 	static const QRegularExpression reInclude(R"(^Include\s*:\s*(.+))");
+	static const QRegularExpression reSectionStart(R"(^(Device|Channel)\s*:)");
+
+	QString deviceLine; // The Device line that applies to the current line
+	QString commonChannelLine; // The last Channel line above all Device lines: it applies to every device that has no Channel line of its own
 
 	for (qsizetype i = 0; i < _lines.size(); ++i)
 	{
@@ -94,8 +99,19 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 		}
 		else if (const auto includeMatch = reInclude.match(cleanLine); includeMatch.hasMatch())
 		{
-			_profiles.emplace_back(includeMatch.captured(1).trimmed(), !isCommented);
+			_profiles.emplace_back(includeMatch.captured(1).trimmed(), !isCommented, _sectionTitles.size() - 1);
 			_profileLines.push_back(i);
+		}
+		else if (const auto sectionMatch = reSectionStart.match(cleanLine); sectionMatch.hasMatch() && !isCommented)
+		{
+			const bool isDevice = sectionMatch.captured(1) == "Device";
+			if (isDevice)
+				deviceLine = cleanLine;
+			else if (deviceLine.isEmpty())
+				commonChannelLine = cleanLine;
+
+			const QString channelLine = isDevice ? commonChannelLine : cleanLine;
+			_sectionTitles.push_back(deviceLine + (deviceLine.isEmpty() || channelLine.isEmpty() ? "" : ", ") + channelLine);
 		}
 	}
 
@@ -119,6 +135,11 @@ QString EqApoConfig::configFolder() const
 const std::vector<EqProfile>& EqApoConfig::profiles() const
 {
 	return _profiles;
+}
+
+const QStringList& EqApoConfig::sectionTitles() const
+{
+	return _sectionTitles;
 }
 
 PreampState EqApoConfig::preamp() const

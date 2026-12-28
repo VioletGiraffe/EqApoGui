@@ -10,6 +10,9 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **An external change can still be lost if it happens between that check and the save**, about 1 ms, or during the retries if the other program is still writing at that moment.
 - **If `config.txt` is deleted while the app runs, saving shows an error** and does not create the file again.
 - **Saving `config.txt` always writes Windows line endings**, and adds a commented-out preamp line if there is none.
+- **`Stage:` and `If:` lines in `config.txt` don't start a section.** Profiles separated only by them share one choice.
+- **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
+- **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.
 - **The spectrum code is not reviewed**, because it is a prototype.
 
 ## Open
@@ -23,7 +26,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - Harmless profiles are refused: unused `OFF` filters with Q 0, and the header text of Room EQ Wizard exports. (`ProfileParser::parseLine`)
 - Ticking a disabled unsupported filter does not work: an `OFF` one stays off, and a commented-out one makes the profile refuse to open next time. (`ProfileEditorWindow::createFilterWidget`)
 - The response curve uses the sample rate of the default output device, even if E-APO runs on another device with a different rate. (`ProfileEditorWindow`)
-- Several active profiles, for example one per `Device:` section, are treated as one choice: only the last one appears selected, and selecting another turns off all others. Planned: a separate choice per `Device:` or `Channel:` section. (`MainWindow`)
+- Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)
 
 **Minor**
 - Saving a profile drops blank lines, changes the spacing after `#`, and garbles comments that are not UTF-8.
