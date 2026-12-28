@@ -21,6 +21,7 @@ SOURCES += \
 	src/ProfileParser.cpp \
 	src/main.cpp \
 	src/spectrum/SpectrumAnalyzer.cpp \
+	src/spectrum/SpectrumWidget.cpp \
 	src/spectrum/WasapiLoopbackCapture.cpp
 
 
@@ -32,6 +33,7 @@ HEADERS += \
 	src/ProfileEditorWindow.h \
 	src/ProfileParser.h \
 	src/spectrum/SpectrumAnalyzer.h \
+	src/spectrum/SpectrumWidget.h \
 	src/spectrum/WasapiLoopbackCapture.h \
 	src/version.h
 
