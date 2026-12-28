@@ -20,19 +20,32 @@ jobs:
         fetch-depth: 0 # required to access full history and tags
         fetch-tags: true
 
+    # The trimmed kit released by VioletGiraffe/qt-for-win
     - name: Install Qt
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: '6.10.*'
-        host: windows
-        target: desktop
-        arch: win64_msvc2022_64
-        archives: 'qtbase icu qtsvg'
-        modules: 'qtimageformats'
-        cache: 'true'
+      shell: pwsh
+      run: |
+        $archive = Join-Path $env:RUNNER_TEMP 'qt.7z'
+        Invoke-WebRequest 'https://github.com/VioletGiraffe/qt-for-win/releases/download/6.12.1/qt-6.12.1-msvc2022_64.7z' -OutFile $archive
+        7z x $archive "-o$env:RUNNER_TEMP\Qt" | Out-Null
+        if ($LASTEXITCODE) { throw "7z failed with exit code $LASTEXITCODE" }
+        "QT_ROOT_DIR=$env:RUNNER_TEMP\Qt" >> $env:GITHUB_ENV
+        "$env:RUNNER_TEMP\Qt\bin" >> $env:GITHUB_PATH
 
-    - name: Setup MSVC Developer Command Prompt
-      uses: ilammy/msvc-dev-cmd@v1
+    # For every later step, windeployqt included: without VCINSTALLDIR it leaves the Visual C++ runtime out with only a warning.
+    # cmd's `set` lists the environment the script made; what goes into GITHUB_ENV is set for the steps after this one.
+    - name: Set up MSVC environment
+      shell: pwsh
+      run: |
+        $lines = cmd /c "scripts\build_env.bat && set"
+        if ($LASTEXITCODE) {
+          $lines
+          throw "build_env.bat failed with exit code $LASTEXITCODE"
+        }
+        foreach ($line in $lines) {
+          if ($line -match '^([^=]+)=(.*)$' -and $Matches[1] -ne 'PROMPT' -and [Environment]::GetEnvironmentVariable($Matches[1]) -cne $Matches[2]) {
+            $line >> $env:GITHUB_ENV
+          }
+        }
 
     - name: Build installer
       shell: cmd

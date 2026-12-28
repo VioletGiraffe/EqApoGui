@@ -10,3 +10,9 @@ A lightweight desktop application for managing Equalizer APO (E-APO) configurati
 - Lets you create a new EQ profile with a single click.
 
 <img width="512" height="752" alt="image" src="https://github.com/user-attachments/assets/c9c0d8a0-15de-41cd-8e40-f4a60ec6268a" />
+
+
+## Building
+Requires Qt 6 (msvc2022_64) and Visual Studio with the C++ toolset. Set `QT_ROOT_DIR` to the Qt kit folder, the one with `bin\qmake.exe`, either as an environment variable or in `scripts\local-env.bat` (ignored by git).
+- `scripts\build_app.bat [debug]` builds the app into `release` or `debug` and regenerates the Visual Studio project. Run it after adding or removing source files.
+- `build_installer.bat` builds the app and the installer. It also needs Inno Setup 6.

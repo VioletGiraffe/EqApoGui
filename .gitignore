@@ -21,3 +21,6 @@ Makefile.Release
 .DS_Store
 
 *.8-pre1
+
+/scripts/local-env.bat
+/EqApoGuiSetup.exe
