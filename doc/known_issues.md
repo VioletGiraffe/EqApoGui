@@ -21,7 +21,6 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - Saving a profile overwrites changes made to it outside the app while the editor was open. `config.txt` is already protected against this. (`ProfileEditorWindow::saveProfile`)
 
 **Wrong result**
-- A flat response breaks the curve: the range has zero height, so all coordinates become NaN, and debug builds stop on an assertion. Happens with an empty profile, only a preamp, or only 0 dB filters. (`FrequencyResponseWidget::updateResponse`)
 - A frequency saved with exactly three decimals is read as thousands by E-APO: `100.1250` is saved as `100.125` and becomes 100125 Hz. (`formatValue` in `Filter.cpp`)
 - Harmless profiles are refused: unused `OFF` filters with Q 0, and the header text of Room EQ Wizard exports. (`ProfileParser::parseLine`)
 - Ticking a disabled unsupported filter does not work: an `OFF` one stays off, and a commented-out one makes the profile refuse to open next time. (`ProfileEditorWindow::createFilterWidget`)

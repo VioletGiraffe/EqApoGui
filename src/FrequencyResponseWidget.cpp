@@ -12,6 +12,8 @@ inline constexpr int MarginRight = 5;
 inline constexpr int MarginTop = 5;
 inline constexpr int MarginBottom = 25;
 
+inline constexpr double MinRangeDb = 6.0; // The smallest height of the dB axis
+
 // Generate logarithmically-spaced frequencies from 20 Hz to 20 kHz
 inline void generateLogFrequencies(std::vector<double>& frequencies, size_t numPoints)
 {
@@ -122,6 +124,13 @@ void FrequencyResponseWidget::updateResponse()
 	}
 	_minDb = anyFinite ? std::floor(lowest) : -12.0;
 	_maxDb = anyFinite ? std::ceil(highest) : 12.0;
+
+	// The range is a divisor in dbToY(), and a flat response would make it zero
+	if (const double missingDb = MinRangeDb - (_maxDb - _minDb); missingDb > 0.0)
+	{
+		_minDb -= std::floor(missingDb / 2.0);
+		_maxDb = _minDb + MinRangeDb;
+	}
 
 	update();
 }
