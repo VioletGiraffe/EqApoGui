@@ -16,7 +16,7 @@ There are two kinds of files, with separate code for each:
 | `ProfileParser` | Profile text to filter objects and back. Also parses the `Preamp:` line for `EqApoConfig`. |
 | `Filter` | Filter classes behind `IFilter`, and the biquad math. |
 | `FrequencyResponseWidget` | Draws the summed response of a profile's filters. |
-| `ConfigFile` | `saveConfigFile()`, used for saving both kinds of files. |
+| `ConfigFile` | Reading, hashing and saving a file, used for both kinds. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Also reports that device's sample rate. |
 | `spectrum/SpectrumAnalyzer`, `spectrum/SpectrumWidget` | Prototype of a real-time spectrum, see below. |
 
@@ -39,6 +39,7 @@ There are two kinds of files, with separate code for each:
   - `BiquadFilter`: all biquad types of E-APO. The width is kept in the form the file uses (Q, bandwidth, slope or none), because each form has its own rules in E-APO.
   - `CommentLine`
   - `UnsupportedFilter`: any other command; its text is kept. A profile with an active one is refused, because the drawn curve would be wrong. Placeholders without an effect (`Filter: ON None`) are allowed.
+- Before saving, the editor compares the file with the hash from when it was opened. If the file was changed since, it asks whether to overwrite it.
 - A disabled filter is saved as a commented-out line. `OFF` is read as disabled too; E-APO itself ignores such lines.
 - `BiquadFilter::coefficients()` is a port of `BiQuad.cpp` and `BiQuadFilter.cpp` of E-APO. The coefficients depend on the sample rate, so the editor uses the rate of the default output device.
 

@@ -1,4 +1,5 @@
 #include "ProfileEditorWindow.h"
+#include "ConfigFile.h"
 #include "ProfileParser.h"
 #include "spectrum/WasapiLoopbackCapture.h"
 
@@ -27,15 +28,15 @@ void ProfileEditorWindow::openProfile(const QString& profilePath, QWidget* paren
 		return;
 	}
 
-	auto* editorWindow = new ProfileEditorWindow(profilePath, std::move(profile->filters), parent);
+	auto* editorWindow = new ProfileEditorWindow(profilePath, std::move(*profile), parent);
 	editorWindow->setAttribute(Qt::WA_DeleteOnClose);
 	editorWindow->setWindowModality(Qt::ApplicationModal);
 	editorWindow->resize(800, 600);
 	editorWindow->show();
 }
 
-ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, std::vector<FilterUniquePtr> filters, QWidget* parent)
-	: QMainWindow(parent), _profilePath(profilePath), _filters(std::move(filters))
+ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, ProfileData profile, QWidget* parent)
+	: QMainWindow(parent), _profilePath(profilePath), _fileHash(std::move(profile.fileHash)), _filters(std::move(profile.filters))
 {
 	setWindowTitle("Edit Profile: " + QFileInfo(profilePath).fileName());
 	setMinimumSize(500, 350);
@@ -305,6 +306,21 @@ void ProfileEditorWindow::addFilter()
 
 void ProfileEditorWindow::saveProfile()
 {
+	const auto contents = readConfigFile(_profilePath);
+	if (!contents && QFileInfo::exists(_profilePath)) // A deleted profile is created again: there are no changes to lose
+	{
+		QMessageBox::critical(this, "Error", "Failed to save profile:\n" + contents.error());
+		return;
+	}
+	if (contents && configFileHash(*contents) != _fileHash)
+	{
+		const auto answer = QMessageBox::question(this, "Profile changed",
+			"This profile was changed outside this program after it was opened here.\nOverwrite those changes?",
+			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+		if (answer != QMessageBox::Yes)
+			return;
+	}
+
 	auto result = ProfileParser::saveProfile(_profilePath, _filters);
 	if (!result.has_value())
 	{

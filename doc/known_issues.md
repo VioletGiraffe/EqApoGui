@@ -17,10 +17,8 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 
 ## Open
 
-**Data loss**
-- Saving a profile overwrites changes made to it outside the app while the editor was open. `config.txt` is already protected against this. (`ProfileEditorWindow::saveProfile`)
-
 **Wrong result**
+- A profile that starts with a UTF-8 byte order mark is drawn wrong: E-APO ignores its first line, the app does not. Saving it drops the mark, so that line takes effect. (`ProfileParser::parseProfile`)
 - Harmless profiles are refused: unused `OFF` filters with Q 0, and the header text of Room EQ Wizard exports. (`ProfileParser::parseLine`)
 - Ticking a disabled unsupported filter does not work: an `OFF` one stays off, and a commented-out one makes the profile refuse to open next time. (`ProfileEditorWindow::createFilterWidget`)
 - The response curve uses the sample rate of the default output device, even if E-APO runs on another device with a different rate. (`ProfileEditorWindow`)

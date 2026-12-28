@@ -3,42 +3,11 @@
 #include "Filter.h"
 #include "ProfileParser.h"
 
-#include <QCryptographicHash>
 #include <QFile>
 #include <QRegularExpression>
-#include <QThread>
 
 #include <algorithm>
 #include <cassert>
-
-static bool tryOpenFile(QFile& file, QIODevice::OpenMode mode)
-{
-	for (int attempt = 0; attempt < 5; ++attempt)
-	{
-		if (file.open(mode))
-			return true;
-		QThread::msleep(20);
-	}
-	return false;
-}
-
-static std::expected<QByteArray, QString> readFile(const QString& filePath)
-{
-	QFile file(filePath);
-	if (!tryOpenFile(file, QIODevice::ReadOnly))
-		return std::unexpected("Failed to open " + filePath + " for reading: " + file.errorString());
-
-	QByteArray contents = file.readAll();
-	if (file.error() != QFile::NoError)
-		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
-
-	return contents;
-}
-
-static QByteArray hashOf(const QByteArray& contents)
-{
-	return QCryptographicHash::hash(contents, QCryptographicHash::Sha256);
-}
 
 // Comments the line out or uncomments it. Requires that the line isn't in the requested state yet.
 static void setLineCommented(QByteArray& line, bool commented)
@@ -58,11 +27,11 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 	_preampState = {};
 	_preampLine = -1;
 
-	auto contents = readFile(_configFolder + "/config.txt");
+	auto contents = readConfigFile(_configFolder + "/config.txt");
 	if (!contents)
 		return std::unexpected(contents.error());
 
-	_fileHash = hashOf(*contents);
+	_fileHash = configFileHash(*contents);
 
 	if (contents->startsWith("\xEF\xBB\xBF"))
 		contents->remove(0, 3); // E-APO doesn't recognize the first line of a file with a BOM
@@ -164,24 +133,21 @@ std::expected<QString, QString> EqApoConfig::createNewProfile(const QString& nam
 		}
 	}
 
+	const bool includeExists = std::find_if(_profiles.begin(), _profiles.end(), [&](const EqProfile& item) -> bool { return item.name.compare(fileName, Qt::CaseInsensitive) == 0; }) != _profiles.end();
+	if (includeExists)
+		return filePath; // Success and do nothing
+
 	// Append the new config to config.txt as a commented Include so it appears in the UI
-	{
-		QFile cfg(configFolder() + "/config.txt");
-		if (!tryOpenFile(cfg, QIODevice::ReadWrite))
-			return std::unexpected("Failed to open config.txt for appending: " + cfg.errorString());
+	const QString configFilePath = configFolder() + "/config.txt";
+	auto contents = readConfigFile(configFilePath);
+	if (!contents)
+		return std::unexpected(contents.error());
 
-		const QString includeLine = QString("#Include: %1\r\n").arg(fileName);
-
-		const bool includeExists = std::find_if(_profiles.begin(), _profiles.end(), [&](const EqProfile& item) -> bool { return item.name.compare(fileName, Qt::CaseInsensitive) == 0; }) != _profiles.end();
-		if (includeExists)
-			return filePath; // Success and do nothing
-
-		const bool lastLineUnterminated = cfg.size() > 0 && cfg.seek(cfg.size() - 1) && cfg.peek(1) != "\n";
-		cfg.seek(cfg.size());
-		cfg.write((lastLineUnterminated ? "\r\n" : "") + includeLine.toUtf8());
-		if (cfg.error() != QFile::NoError)
-			return std::unexpected("Failed to write to config.txt: " + cfg.errorString());
-	}
+	if (!contents->isEmpty() && !contents->endsWith('\n'))
+		*contents += "\r\n";
+	*contents += "#Include: " + fileName.toUtf8() + "\r\n";
+	if (const auto result = saveConfigFile(configFilePath, *contents); !result)
+		return std::unexpected(result.error());
 
 	return filePath; // success
 }
@@ -214,16 +180,16 @@ std::expected<EqApoConfig::SaveResult, QString> EqApoConfig::saveState() noexcep
 		return std::unexpected("config.txt was not loaded, so it can't be saved without losing its contents.");
 
 	const QString filePath = _configFolder + "/config.txt";
-	const auto currentContents = readFile(filePath);
+	const auto currentContents = readConfigFile(filePath);
 	if (!currentContents)
 		return std::unexpected(currentContents.error());
-	if (hashOf(*currentContents) != _fileHash)
+	if (configFileHash(*currentContents) != _fileHash)
 		return SaveResult::FileChangedExternally;
 
 	const QByteArray contents = _lines.join("\r\n") + "\r\n";
 	if (const auto result = saveConfigFile(filePath, contents); !result)
 		return std::unexpected(result.error());
 
-	_fileHash = hashOf(contents);
+	_fileHash = configFileHash(contents);
 	return SaveResult::Saved;
 }

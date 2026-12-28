@@ -1,7 +1,6 @@
 #include "ProfileParser.h"
 #include "ConfigFile.h"
 
-#include <QFile>
 #include <QTextStream>
 #include <QRegularExpression>
 
@@ -26,14 +25,15 @@ static double parseFreq(QString s)
 
 std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& filePath)
 {
-	QFile file(filePath);
-	if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-		return std::unexpected("Failed to open file for reading: " + filePath);
+	const auto contents = readConfigFile(filePath);
+	if (!contents)
+		return std::unexpected(contents.error());
 
-	QTextStream in(&file);
+	QTextStream in(*contents);
 	in.setEncoding(QStringConverter::Utf8);
 
 	ProfileData data;
+	data.fileHash = configFileHash(*contents);
 	QString line;
 	bool hasEnabledUnsupportedFilter = false;
 
@@ -58,9 +58,6 @@ std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& f
 
 		data.filters.push_back(std::move(filter));
 	}
-
-	if (file.error() != QFile::NoError)
-		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
 
 	if (hasEnabledUnsupportedFilter)
 		return std::unexpected("Profile contains enabled unsupported filters. Please disable them in EQ APO GUI first.");

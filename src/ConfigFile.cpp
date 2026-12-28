@@ -1,7 +1,32 @@
 #include "ConfigFile.h"
 
+#include <QCryptographicHash>
+#include <QFile>
 #include <QSaveFile>
 #include <QThread>
+
+std::expected<QByteArray, QString> readConfigFile(const QString& filePath)
+{
+	// Another program can have the file locked for a moment while saving it
+	QFile file(filePath);
+	for (int attempt = 0; !file.open(QIODevice::ReadOnly); ++attempt)
+	{
+		if (attempt == 4)
+			return std::unexpected("Failed to open " + filePath + " for reading: " + file.errorString());
+		QThread::msleep(20);
+	}
+
+	QByteArray contents = file.readAll();
+	if (file.error() != QFile::NoError)
+		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
+
+	return contents;
+}
+
+QByteArray configFileHash(const QByteArray& contents)
+{
+	return QCryptographicHash::hash(contents, QCryptographicHash::Sha256);
+}
 
 std::expected<void, QString> saveConfigFile(const QString& filePath, const QByteArray& contents)
 {

@@ -2,6 +2,7 @@
 
 #include "Filter.h"
 
+#include <QByteArray>
 #include <QString>
 
 #include <expected>
@@ -10,6 +11,7 @@
 
 struct ProfileData {
 	std::vector<FilterUniquePtr> filters;
+	QByteArray fileHash; // configFileHash() of the file it was read from
 };
 
 class ProfileParser {
