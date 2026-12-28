@@ -5,8 +5,6 @@
 #include <QDir>
 #include <QStringList>
 
-#include <Windows.h>
-
 namespace {
 
 void load(EqApoConfig& config)
@@ -242,12 +240,9 @@ TEST_CASE("A failed save of config.txt leaves the file as it was and can be repe
 	load(config);
 	config.setProfileEnabled(0, true);
 
-	// Without FILE_SHARE_DELETE, the file can be read but not replaced
-	const HANDLE openFile = ::CreateFileW(reinterpret_cast<const wchar_t*>(folder.filePath("config.txt").utf16()),
-		GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-	REQUIRE(openFile != INVALID_HANDLE_VALUE);
+	FileHandle openFile = openWithoutDeleteSharing(folder.filePath("config.txt"));
 	const bool saved = config.saveState().has_value();
-	::CloseHandle(openFile);
+	openFile.reset();
 
 	CHECK_FALSE(saved);
 	CHECK(folder.read("config.txt") == original);

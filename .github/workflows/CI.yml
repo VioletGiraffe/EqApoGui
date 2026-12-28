@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 10 # A dialog box that a test leaves open would block the job until GitHub's limit of 6 hours
     permissions:
       contents: write
       deployments: write

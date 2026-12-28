@@ -11,6 +11,9 @@ RESTORE_COMPILER_WARNINGS
 #include <QString>
 #include <QTemporaryDir>
 
+#include <Windows.h>
+
+#include <memory>
 #include <string>
 
 namespace Catch {
@@ -47,3 +50,13 @@ public:
 private:
 	const QTemporaryDir _folder;
 };
+
+using FileHandle = std::unique_ptr<void, decltype(&::CloseHandle)>;
+
+// While the returned handle is open, the file can be read but not replaced
+[[nodiscard]] inline FileHandle openWithoutDeleteSharing(const QString& filePath)
+{
+	const HANDLE file = ::CreateFileW(reinterpret_cast<const wchar_t*>(filePath.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+	REQUIRE(file != INVALID_HANDLE_VALUE);
+	return { file, &::CloseHandle };
+}

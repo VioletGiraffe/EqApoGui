@@ -1,0 +1,468 @@
+#include "testutils.h"
+
+#include "MainWindow.h"
+#include "ProfileEditorWindow.h"
+
+#include <QAbstractButton>
+#include <QApplication>
+#include <QCheckBox>
+#include <QDoubleSpinBox>
+#include <QEvent>
+#include <QFile>
+#include <QLayout>
+#include <QMainWindow>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QScrollArea>
+#include <QStringList>
+#include <QWidget>
+
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace {
+
+void processEvents()
+{
+	QApplication::processEvents();
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // processEvents() leaves these to an event loop, and there is none
+}
+
+// Closes every message box that opens, and remembers its text
+class MessageBoxCloser final : public QObject {
+public:
+	MessageBoxCloser() { qApp->installEventFilter(this); }
+
+	std::optional<QMessageBox::StandardButton> answer; // Unset: the default button
+
+	// The messages since the last call
+	[[nodiscard]] QStringList takeMessages()
+	{
+		processEvents(); // MainWindow queues its messages
+		return std::exchange(_messages, {});
+	}
+
+private:
+	bool eventFilter(QObject* object, QEvent* event) override
+	{
+		auto* box = event->type() == QEvent::Show ? qobject_cast<QMessageBox*>(object) : nullptr;
+		if (box)
+		{
+			_messages << box->text();
+			// Queued: the box isn't ready to be closed until its own event loop runs
+			QMetaObject::invokeMethod(box, [this, box] {
+				QAbstractButton* button = answer ? box->button(*answer) : box->defaultButton();
+				if (!button)
+					button = box->button(QMessageBox::Ok);
+				button->click();
+			}, Qt::QueuedConnection);
+		}
+		return false;
+	}
+
+	QStringList _messages;
+};
+
+// Counts how many times a file in the folder was replaced, which is how the app saves
+class SaveCounter {
+public:
+	explicit SaveCounter(const ConfigFolder& folder) : _folder(folder)
+	{
+		_directory = ::CreateFileW(reinterpret_cast<const wchar_t*>(folder.path().utf16()), FILE_LIST_DIRECTORY,
+			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+		REQUIRE(_directory != INVALID_HANDLE_VALUE);
+		requestChanges();
+	}
+
+	~SaveCounter()
+	{
+		// The buffer must outlive the pending request
+		::CancelIoEx(_directory, &_request);
+		DWORD size = 0;
+		::GetOverlappedResult(_directory, &_request, &size, TRUE);
+		::CloseHandle(_directory);
+	}
+
+	SaveCounter(const SaveCounter&) = delete;
+	SaveCounter& operator=(const SaveCounter&) = delete;
+
+	// The number of saves since the last call
+	[[nodiscard]] int takeCount()
+	{
+		processEvents(); // The app may have queued a save
+
+		// The changes are reported in order, so all saves are counted once the change made here is reported
+		const QString markerName = QString("marker%1").arg(++_markerIndex);
+		_folder.write(markerName, {});
+
+		int count = 0;
+		for (bool markerFound = false; !markerFound; )
+		{
+			DWORD size = 0;
+			REQUIRE(::GetOverlappedResultEx(_directory, &_request, &size, 5000, FALSE));
+			REQUIRE(size > 0); // 0: too many changes for the buffer
+			for (const BYTE* position = _buffer; ; )
+			{
+				const auto* change = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(position);
+				const auto name = QString::fromWCharArray(change->FileName, change->FileNameLength / sizeof(wchar_t));
+				if (change->Action == FILE_ACTION_RENAMED_NEW_NAME)
+					++count;
+				else if (name == markerName)
+					markerFound = true;
+
+				if (change->NextEntryOffset == 0)
+					break;
+				position += change->NextEntryOffset;
+			}
+			requestChanges();
+		}
+		return count;
+	}
+
+private:
+	void requestChanges()
+	{
+		_request = {};
+		REQUIRE(::ReadDirectoryChangesW(_directory, _buffer, sizeof(_buffer), FALSE, FILE_NOTIFY_CHANGE_FILE_NAME, nullptr, &_request, nullptr));
+	}
+
+	const ConfigFolder& _folder;
+	HANDLE _directory = INVALID_HANDLE_VALUE;
+	OVERLAPPED _request{};
+	alignas(DWORD) BYTE _buffer[16384];
+	int _markerIndex = 0;
+};
+
+void clickPushButton(const QWidget& window, const QString& text)
+{
+	for (QPushButton* button : window.findChildren<QPushButton*>())
+	{
+		if (button->text() == text)
+		{
+			button->click();
+			processEvents();
+			return;
+		}
+	}
+	FAIL("No button " << text.toStdString());
+}
+
+// In the order of the list
+[[nodiscard]] std::vector<QRadioButton*> profileButtons(const MainWindow& window)
+{
+	const QLayout* layout = window.findChild<QScrollArea*>()->widget()->layout();
+	std::vector<QRadioButton*> buttons;
+	for (int i = 0; i < layout->count(); ++i)
+	{
+		if (auto* button = qobject_cast<QRadioButton*>(layout->itemAt(i)->widget()))
+			buttons.push_back(button);
+	}
+	return buttons;
+}
+
+// The names in the list, with a "+" in front of the selected ones
+[[nodiscard]] QStringList shownProfiles(const MainWindow& window)
+{
+	QStringList names;
+	for (const QRadioButton* button : profileButtons(window))
+		names << (button->isChecked() ? "+" : "") + button->text();
+	return names;
+}
+
+[[nodiscard]] QCheckBox& preampCheckBox(const MainWindow& window)
+{
+	return *window.findChild<QCheckBox*>();
+}
+
+[[nodiscard]] QDoubleSpinBox& preampSpinBox(const MainWindow& window)
+{
+	return *window.findChild<QDoubleSpinBox*>();
+}
+
+const QByteArray ThreeProfiles =
+	"Preamp: -5 dB\r\n"
+	"#Include: a.txt\r\n"
+	"Include: b.txt\r\n"
+	"#Include: c.txt\r\n";
+
+const QByteArray ProfileContents =
+	"Preamp: -3 dB\r\n"
+	"Filter: ON PK Fc 1000 Hz Gain 4 dB Q 1.5\r\n";
+
+// Null if no editor is open
+[[nodiscard]] QMainWindow* openedEditor(const QWidget& parent)
+{
+	return parent.findChild<QMainWindow*>();
+}
+
+}
+
+TEST_CASE("Loading config.txt into the main window doesn't save it", "[window]")
+{
+	const ConfigFolder folder;
+	const QByteArray config = "Include: a.txt\nInclude: b.txt\n#Include: c.txt"; // Saving would change it: line endings and a preamp line
+	folder.write("config.txt", config);
+	SaveCounter saves{ folder };
+	MessageBoxCloser messageBoxes;
+
+	MainWindow window{ folder.path() };
+	window.show();
+	clickPushButton(window, "Reload from disk");
+	CHECK(profileButtons(window).size() == 3);
+
+	folder.write("config.txt", ThreeProfiles);
+	clickPushButton(window, "Reload from disk");
+	CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
+	CHECK(preampSpinBox(window).value() == -5.0);
+	CHECK(preampCheckBox(window).isChecked());
+
+	CHECK(folder.read("config.txt") == ThreeProfiles);
+	CHECK(saves.takeCount() == 0);
+	CHECK(messageBoxes.takeMessages().isEmpty());
+}
+
+TEST_CASE("Selecting a profile saves once", "[window]")
+{
+	const ConfigFolder folder;
+	MessageBoxCloser messageBoxes;
+
+	SECTION("The previous profile is turned off")
+	{
+		folder.write("config.txt", ThreeProfiles);
+		MainWindow window{ folder.path() };
+		SaveCounter saves{ folder };
+
+		profileButtons(window)[0]->click();
+		CHECK(saves.takeCount() == 1);
+		CHECK(shownProfiles(window) == QStringList{ "+a", "b", "c" });
+		CHECK(folder.read("config.txt") == "Preamp: -5 dB\r\nInclude: a.txt\r\n#Include: b.txt\r\n#Include: c.txt\r\n");
+
+		profileButtons(window)[0]->click(); // The selected profile can be turned off
+		CHECK(saves.takeCount() == 1);
+		CHECK(shownProfiles(window) == QStringList{ "a", "b", "c" });
+		CHECK(folder.read("config.txt") == "Preamp: -5 dB\r\n#Include: a.txt\r\n#Include: b.txt\r\n#Include: c.txt\r\n");
+	}
+
+	SECTION("Other sections keep theirs")
+	{
+		folder.write("config.txt", "Preamp: 0 dB\r\nDevice: X\r\nInclude: a.txt\r\n#Include: b.txt\r\nDevice: Y\r\nInclude: a.txt\r\n#Include: b.txt\r\n");
+		MainWindow window{ folder.path() };
+		SaveCounter saves{ folder };
+
+		profileButtons(window)[3]->click();
+		CHECK(saves.takeCount() == 1);
+		CHECK(shownProfiles(window) == QStringList{ "+a", "b", "a", "+b" });
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\nDevice: X\r\nInclude: a.txt\r\n#Include: b.txt\r\nDevice: Y\r\n#Include: a.txt\r\nInclude: b.txt\r\n");
+	}
+
+	SECTION("Several active profiles in another section are kept")
+	{
+		folder.write("config.txt", "Preamp: 0 dB\r\nDevice: X\r\nInclude: a.txt\r\nInclude: b.txt\r\nDevice: Y\r\n#Include: c.txt\r\n");
+		MainWindow window{ folder.path() };
+
+		profileButtons(window)[2]->click();
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\nDevice: X\r\nInclude: a.txt\r\nInclude: b.txt\r\nDevice: Y\r\nInclude: c.txt\r\n");
+	}
+
+	CHECK(messageBoxes.takeMessages().isEmpty());
+}
+
+TEST_CASE("Changing the global preamp saves once", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", "Preamp: -5 dB\r\nInclude: a.txt\r\n");
+	MessageBoxCloser messageBoxes;
+	MainWindow window{ folder.path() };
+	SaveCounter saves{ folder };
+
+	preampSpinBox(window).setValue(-6.5);
+	CHECK(saves.takeCount() == 1);
+	CHECK(folder.read("config.txt") == "Preamp: -6.5 dB\r\nInclude: a.txt\r\n");
+
+	preampCheckBox(window).click();
+	CHECK(saves.takeCount() == 1);
+	CHECK(folder.read("config.txt") == "#Preamp: -6.5 dB\r\nInclude: a.txt\r\n");
+	CHECK_FALSE(preampSpinBox(window).isEnabled());
+
+	preampCheckBox(window).click();
+	CHECK(saves.takeCount() == 1);
+	CHECK(folder.read("config.txt") == "Preamp: -6.5 dB\r\nInclude: a.txt\r\n");
+	CHECK(preampSpinBox(window).isEnabled());
+
+	CHECK(messageBoxes.takeMessages().isEmpty());
+}
+
+TEST_CASE("After an external change to config.txt the main window reloads it", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", ThreeProfiles);
+	MessageBoxCloser messageBoxes;
+	auto window = std::make_unique<MainWindow>(folder.path());
+
+	const QByteArray changedConfig = "Preamp: -9 dB\r\nInclude: z.txt\r\n#Include: a.txt\r\nCopy: L=R\r\n";
+	folder.write("config.txt", changedConfig);
+
+	SECTION("A click is not applied, and the next one is")
+	{
+		profileButtons(*window)[0]->click();
+		const QStringList messages = messageBoxes.takeMessages();
+		REQUIRE(messages.size() == 1);
+		CHECK(messages[0].contains("changed outside this program"));
+		CHECK(folder.read("config.txt") == changedConfig);
+		CHECK(shownProfiles(*window) == QStringList{ "+z", "a" });
+		CHECK(preampSpinBox(*window).value() == -9.0);
+
+		profileButtons(*window)[1]->click();
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(folder.read("config.txt") == "Preamp: -9 dB\r\n#Include: z.txt\r\nInclude: a.txt\r\nCopy: L=R\r\n");
+
+		// The next external change is reported too
+		folder.write("config.txt", ThreeProfiles);
+		profileButtons(*window)[0]->click();
+		CHECK(messageBoxes.takeMessages().size() == 1);
+		CHECK(folder.read("config.txt") == ThreeProfiles);
+		CHECK(shownProfiles(*window) == QStringList{ "a", "+b", "c" });
+	}
+
+	SECTION("Several changes in a row give one message")
+	{
+		preampSpinBox(*window).setValue(-1);
+		preampSpinBox(*window).setValue(-2);
+		CHECK(messageBoxes.takeMessages().size() == 1);
+		CHECK(folder.read("config.txt") == changedConfig);
+		CHECK(preampSpinBox(*window).value() == -9.0);
+	}
+
+	SECTION("The window is closed before the message appears")
+	{
+		profileButtons(*window)[0]->click();
+		window.reset();
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(folder.read("config.txt") == changedConfig);
+	}
+}
+
+TEST_CASE("The main window without a readable config.txt", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", ThreeProfiles);
+	MessageBoxCloser messageBoxes;
+	MainWindow window{ folder.path() };
+	REQUIRE(QFile::remove(folder.filePath("config.txt")));
+
+	SECTION("A failed save is reported and doesn't create the file")
+	{
+		profileButtons(window)[0]->click();
+		const QStringList messages = messageBoxes.takeMessages();
+		REQUIRE(messages.size() == 1);
+		CHECK(messages[0].contains("config.txt"));
+		CHECK_FALSE(QFile::exists(folder.filePath("config.txt")));
+	}
+
+	SECTION("A failed reload turns the controls off until the next successful one")
+	{
+		clickPushButton(window, "Reload from disk");
+		CHECK(messageBoxes.takeMessages().size() == 1);
+		CHECK(profileButtons(window).empty());
+		CHECK_FALSE(preampCheckBox(window).isEnabled());
+		CHECK_FALSE(preampSpinBox(window).isEnabled());
+
+		folder.write("config.txt", ThreeProfiles);
+		clickPushButton(window, "Reload from disk");
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
+		CHECK(preampCheckBox(window).isEnabled());
+		CHECK(preampSpinBox(window).isEnabled());
+	}
+}
+
+TEST_CASE("A profile that can't be loaded is not opened in the editor", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("graphic.txt", "Preamp: -3 dB\r\nGraphicEQ: 25 0; 40 3\r\n");
+	const QString fileName = GENERATE("graphic.txt", "missing.txt");
+
+	MessageBoxCloser messageBoxes;
+	QWidget parent;
+	ProfileEditorWindow::openProfile(folder.filePath(fileName), &parent);
+	const QStringList messages = messageBoxes.takeMessages();
+	REQUIRE(messages.size() == 1);
+	CHECK(messages[0].startsWith("Failed to load profile"));
+	CHECK_FALSE(openedEditor(parent));
+}
+
+TEST_CASE("Saving in the profile editor", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents);
+	const QByteArray editedProfile = "Preamp: -4.5 dB\r\nFilter: ON PK Fc 1000 Hz Gain 4 dB Q 1.5\r\n";
+
+	MessageBoxCloser messageBoxes;
+	QWidget parent;
+	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), &parent);
+	REQUIRE(openedEditor(parent));
+	processEvents(); // The response curve can't be updated before the first paint
+	openedEditor(parent)->findChild<QDoubleSpinBox*>()->setValue(-4.5); // The preamp: it's on the first line
+	CHECK(folder.read("profile.txt") == ProfileContents);
+
+	SECTION("Save writes the changes and closes the editor")
+	{
+		clickPushButton(*openedEditor(parent), "Save");
+		CHECK(messageBoxes.takeMessages() == QStringList{ "Profile saved successfully!" });
+		CHECK(folder.read("profile.txt") == editedProfile);
+		CHECK_FALSE(openedEditor(parent));
+	}
+
+	SECTION("Cancel discards the changes")
+	{
+		clickPushButton(*openedEditor(parent), "Cancel");
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(folder.read("profile.txt") == ProfileContents);
+		CHECK_FALSE(openedEditor(parent));
+	}
+
+	SECTION("External changes are overwritten only after a Yes, which is not the default")
+	{
+		const QByteArray changedProfile = "Preamp: -9 dB\r\n";
+		folder.write("profile.txt", changedProfile);
+		clickPushButton(*openedEditor(parent), "Save");
+		const QStringList messages = messageBoxes.takeMessages();
+		REQUIRE(messages.size() == 1);
+		CHECK(messages[0].contains("changed outside this program"));
+		CHECK(folder.read("profile.txt") == changedProfile);
+		REQUIRE(openedEditor(parent));
+
+		messageBoxes.answer = QMessageBox::Yes;
+		clickPushButton(*openedEditor(parent), "Save");
+		CHECK(messageBoxes.takeMessages().size() == 2); // The question and the confirmation
+		CHECK(folder.read("profile.txt") == editedProfile);
+		CHECK_FALSE(openedEditor(parent));
+	}
+
+	SECTION("A deleted profile is created again")
+	{
+		REQUIRE(QFile::remove(folder.filePath("profile.txt")));
+		clickPushButton(*openedEditor(parent), "Save");
+		CHECK(messageBoxes.takeMessages() == QStringList{ "Profile saved successfully!" });
+		CHECK(folder.read("profile.txt") == editedProfile);
+	}
+
+	SECTION("After a failed save, the editor stays open and can save again")
+	{
+		FileHandle openFile = openWithoutDeleteSharing(folder.filePath("profile.txt"));
+		clickPushButton(*openedEditor(parent), "Save");
+		openFile.reset();
+		const QStringList messages = messageBoxes.takeMessages();
+		REQUIRE(messages.size() == 1);
+		CHECK(messages[0].startsWith("Failed to save profile"));
+		CHECK(folder.read("profile.txt") == ProfileContents);
+		REQUIRE(openedEditor(parent));
+
+		clickPushButton(*openedEditor(parent), "Save");
+		CHECK(messageBoxes.takeMessages() == QStringList{ "Profile saved successfully!" });
+		CHECK(folder.read("profile.txt") == editedProfile);
+	}
+}

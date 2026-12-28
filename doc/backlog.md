@@ -2,24 +2,13 @@
 
 Planned work, in the intended order. Defects are not repeated here: they are under "Open" in `known_issues.md`. Remove a section when it is done.
 
-## 1. Window tests
-
-The parser, the filter math and `config.txt` are covered, see "Tests" in `ARCHITECTURE.md`. Still to cover in `MainWindow` and `ProfileEditorWindow`:
-- One save per click.
-- The messages after external changes.
-- Refused profiles.
-- Saving in the editor.
-
-Constraints:
-- Nothing may appear on the screen, and nothing may start Notepad.
-
-## 2. Small bugs
+## 1. Small bugs
 
 See "Open" in `known_issues.md`. The refused harmless profiles are the most noticeable one.
 
 An idea in the same area: low-pass and high-pass filters stretch the dB axis down to their far end, which squeezes the interesting part of the curve. The axis could have a lower limit.
 
-## 3. Spectrum redesign
+## 2. Spectrum redesign
 
 The current window is a prototype that works. Decided so far:
 - Audio is captured continuously into a buffer. The FFT and the redraw run on a timer.

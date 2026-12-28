@@ -2,15 +2,9 @@
 
 TEMPLATE = app
 TARGET = tests
-CONFIG += console c++latest
-QT = core
+CONFIG += console
 
-DEFINES += NOMINMAX
-
-msvc*{
-	QMAKE_CXXFLAGS += /MP
-	QMAKE_CXXFLAGS_WARN_ON = /W4
-}
+include(../src/src.pri)
 
 Release:OUTPUT_DIR=release/
 Debug:OUTPUT_DIR=debug/
@@ -24,17 +18,10 @@ INCLUDEPATH += ../src ../cpp-template-utils
 DEFINES += FIXTURES_DIR=\\\"$$PWD/fixtures/\\\"
 
 SOURCES += \
-	../src/ConfigFile.cpp \
-	../src/EqApoConfig.cpp \
-	../src/Filter.cpp \
-	../src/ProfileParser.cpp \
 	config_tests.cpp \
 	main.cpp \
-	profile_tests.cpp
+	profile_tests.cpp \
+	window_tests.cpp
 
 HEADERS += \
-	../src/ConfigFile.h \
-	../src/EqApoConfig.h \
-	../src/Filter.h \
-	../src/ProfileParser.h \
 	testutils.h

@@ -55,9 +55,10 @@ A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads cap
 
 ## Tests
 
-`tests/` is a separate program that compiles the app's sources it needs. It uses Catch2, which comes with the `cpp-template-utils` submodule.
+`tests/` is a separate program with all the app's code except `main.cpp`; both projects get the file list from `src/src.pri`. It uses Catch2, which comes with the `cpp-template-utils` submodule.
 - Every test works in its own temporary folder. `EqApoConfig` and `MainWindow` have no default for the config folder, so that a test can't use the real one by accident: only `main.cpp` names it.
 - `tests/fixtures/eapo_responses.txt` holds made-up profiles and the responses that E-APO's own code computed for them. E-APO's code itself can't be in the repository because of its license.
+- The window tests use Qt's offscreen platform, so nothing appears on the screen, and close the message boxes themselves. They must not use "Create new EQ", "Edit config.txt", "Open in Notepad" or "Open config folder", which start other programs.
 - An assertion failure ends the test run with an error instead of opening a dialog box.
 
 ## Build and release
