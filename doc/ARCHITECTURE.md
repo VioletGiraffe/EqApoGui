@@ -51,7 +51,7 @@ There are two kinds of files, with separate code for each:
 
 A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer`, which runs one FFT over the most recent samples and returns dBFS.
 
-`SpectrumWidget` is temporary, and `SpectrumAnalyzer` is to be redesigned: several FFTs with different window lengths, long ones for bass resolution and short ones for a fast response in the treble. A single FFT has to trade one for the other. Open questions: the bands, whether the lower bands run on a decimated signal, and whether the spectrum is drawn behind the response curve in the editor.
+`SpectrumWidget` is temporary, and `SpectrumAnalyzer` is to be redesigned, see `backlog.md`.
 
 ## Build and release
 

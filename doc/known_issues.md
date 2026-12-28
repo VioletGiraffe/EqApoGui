@@ -33,3 +33,4 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 **Spectrum**
 - The display freezes when playback stops: Windows delivers no data then, and the last samples are analyzed again and again.
 - Audio may be lost, not confirmed: the capture buffer holds 22 ms on the tested device, and it is read every 33 ms.
+- The display stops when the output device is changed or unplugged, not confirmed: capturing stays on the old device. (`WasapiLoopbackCapture`)
