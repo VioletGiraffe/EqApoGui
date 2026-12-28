@@ -1,4 +1,5 @@
 #include "EqApoConfig.h"
+#include "ConfigFile.h"
 #include "Filter.h"
 #include "ProfileParser.h"
 
@@ -174,14 +175,5 @@ std::expected<void, QString> EqApoConfig::saveState() noexcept
 	if (_preampLine < 0)
 		return std::unexpected("config.txt was not loaded, so it can't be saved without losing its contents.");
 
-	QFile configFile(_configFolder + "/config.txt");
-	if (!tryOpenFile(configFile, QFile::WriteOnly))
-		return std::unexpected("Failed to open config for writing: " + configFile.errorString());
-
-	configFile.write(_lines.join("\r\n") + "\r\n");
-	configFile.close();
-	if (configFile.error() != QFile::NoError)
-		return std::unexpected("Error writing to the config file: " + configFile.errorString());
-
-	return {};
+	return saveConfigFile(_configFolder + "/config.txt", _lines.join("\r\n") + "\r\n");
 }

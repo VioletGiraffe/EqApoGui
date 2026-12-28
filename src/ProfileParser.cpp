@@ -1,4 +1,5 @@
 #include "ProfileParser.h"
+#include "ConfigFile.h"
 
 #include <QFile>
 #include <QTextStream>
@@ -195,27 +196,15 @@ ProfileParser::PreampLine ProfileParser::parsePreampLine(const QString& cleanLin
 
 std::expected<void, QString> ProfileParser::saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters)
 {
-	QFile file(filePath);
-	if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-		return std::unexpected("Failed to open file for writing: " + filePath);
-
-	QTextStream out(&file);
-	out.setEncoding(QStringConverter::Utf8);
-
+	QByteArray contents;
 	for (const auto& filter : filters)
 	{
-		QString line = filter->toConfigLine();
-		
 		// Add comment prefix if filter is disabled
 		if (!filter->isEnabled())
-			line = "# " + line;
+			contents += "# ";
 
-		out << line << "\r\n";
+		contents += filter->toConfigLine().toUtf8() + "\r\n";
 	}
 
-	file.close();
-	if (file.error() != QFile::NoError)
-		return std::unexpected("Error writing to file: " + file.errorString());
-
-	return {};
+	return saveConfigFile(filePath, contents);
 }

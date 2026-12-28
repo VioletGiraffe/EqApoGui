@@ -13,6 +13,7 @@ msvc*{
 include(3rdparty/3rdparty.pri)
 
 SOURCES += \
+	src/ConfigFile.cpp \
 	src/EqApoConfig.cpp \
 	src/Filter.cpp \
 	src/FrequencyResponseWidget.cpp \
@@ -26,6 +27,7 @@ SOURCES += \
 
 
 HEADERS += \
+	src/ConfigFile.h \
 	src/EqApoConfig.h \
 	src/Filter.h \
 	src/FrequencyResponseWidget.h \
