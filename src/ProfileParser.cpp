@@ -59,6 +59,9 @@ std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& f
 		data.filters.push_back(std::move(filter));
 	}
 
+	if (file.error() != QFile::NoError)
+		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
+
 	if (hasEnabledUnsupportedFilter)
 		return std::unexpected("Profile contains enabled unsupported filters. Please disable them in EQ APO GUI first.");
 

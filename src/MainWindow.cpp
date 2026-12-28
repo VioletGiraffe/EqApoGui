@@ -7,6 +7,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QDesktopServices>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QGroupBox>
@@ -314,12 +315,7 @@ bool MainWindow::loadConfig()
 			
 			QAction* editProfileAction = contextMenu.addAction("Edit Profile...");
 			connect(editProfileAction, &QAction::triggered, [this, name]() {
-				const QString filePath = _config.configFolder() + "/" + name;
-				auto* editorWindow = new ProfileEditorWindow(filePath, this);
-				editorWindow->setAttribute(Qt::WA_DeleteOnClose);
-				editorWindow->setWindowModality(Qt::ApplicationModal);
-				editorWindow->resize(800, 600);
-				editorWindow->show();
+				ProfileEditorWindow::openProfile(QDir{ _config.configFolder() }.filePath(name), this); // An Include path can be absolute
 			});
 			
 			QAction* openAction = contextMenu.addAction("Open in Notepad");

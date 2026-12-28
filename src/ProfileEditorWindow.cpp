@@ -16,8 +16,26 @@
 #include <QSplitter>
 #include <QVBoxLayout>
 
-ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, QWidget* parent)
-	: QMainWindow(parent), _profilePath(profilePath)
+#include <utility>
+
+void ProfileEditorWindow::openProfile(const QString& profilePath, QWidget* parent)
+{
+	auto profile = ProfileParser::parseProfile(profilePath);
+	if (!profile)
+	{
+		QMessageBox::critical(parent, "Error", "Failed to load profile:\n" + profile.error());
+		return;
+	}
+
+	auto* editorWindow = new ProfileEditorWindow(profilePath, std::move(profile->filters), parent);
+	editorWindow->setAttribute(Qt::WA_DeleteOnClose);
+	editorWindow->setWindowModality(Qt::ApplicationModal);
+	editorWindow->resize(800, 600);
+	editorWindow->show();
+}
+
+ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, std::vector<FilterUniquePtr> filters, QWidget* parent)
+	: QMainWindow(parent), _profilePath(profilePath), _filters(std::move(filters))
 {
 	setWindowTitle("Edit Profile: " + QFileInfo(profilePath).fileName());
 	setMinimumSize(500, 350);
@@ -92,20 +110,6 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, QWidget* pa
 	QShortcut* escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this, nullptr, nullptr, Qt::WindowShortcut);
 	connect(escShortcut, &QShortcut::activated, this, &ProfileEditorWindow::close);
 
-	loadProfile();
-}
-
-void ProfileEditorWindow::loadProfile()
-{
-	auto result = ProfileParser::parseProfile(_profilePath);
-	if (!result.has_value())
-	{
-		QMessageBox::critical(this, "Error", "Failed to load profile:\n" + result.error());
-		close();
-		return;
-	}
-
-	_filters = std::move(result.value().filters);
 	rebuildFilterUI();
 	_responseWidget->setFilters(_filters);
 }

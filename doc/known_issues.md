@@ -18,7 +18,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 ## Open
 
 **Data loss**
-- A refused profile still opens as an empty editor. Saving there empties the file. (`ProfileEditorWindow::loadProfile`)
+- Saving a profile overwrites changes made to it outside the app while the editor was open. `config.txt` is already protected against this. (`ProfileEditorWindow::saveProfile`)
 
 **Wrong result**
 - A flat response breaks the curve: the range has zero height, so all coordinates become NaN, and debug builds stop on an assertion. Happens with an empty profile, only a preamp, or only 0 dB filters. (`FrequencyResponseWidget::updateResponse`)

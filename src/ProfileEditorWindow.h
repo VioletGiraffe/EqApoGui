@@ -15,7 +15,11 @@ class QVBoxLayout;
 
 class ProfileEditorWindow final : public QMainWindow {
 public:
-	explicit ProfileEditorWindow(const QString& profilePath, QWidget* parent = nullptr);
+	// Opens the profile in a new modal editor window. If it can't be loaded, reports that to the user and opens no window.
+	static void openProfile(const QString& profilePath, QWidget* parent);
+
+private:
+	ProfileEditorWindow(const QString& profilePath, std::vector<FilterUniquePtr> filters, QWidget* parent);
 
 private slots:
 	void addFilter();
@@ -23,7 +27,6 @@ private slots:
 	void onFilterChanged();
 
 private:
-	void loadProfile();
 	void rebuildFilterUI();
 	void createFilterWidget(QVBoxLayout* layout, IFilter* filter, int index);
 
