@@ -23,6 +23,8 @@ SOURCES += \
 	$$PWD/ProfileEditorWindow.cpp \
 	$$PWD/ProfileParser.cpp \
 	$$PWD/spectrum/SpectrumAnalyzer.cpp \
+	$$PWD/spectrum/SpectrumControls.cpp \
+	$$PWD/spectrum/SpectrumSource.cpp \
 	$$PWD/spectrum/SpectrumWidget.cpp \
 	$$PWD/spectrum/WasapiLoopbackCapture.cpp
 
@@ -36,6 +38,8 @@ HEADERS += \
 	$$PWD/ProfileEditorWindow.h \
 	$$PWD/ProfileParser.h \
 	$$PWD/spectrum/SpectrumAnalyzer.h \
+	$$PWD/spectrum/SpectrumControls.h \
+	$$PWD/spectrum/SpectrumSource.h \
 	$$PWD/spectrum/SpectrumWidget.h \
 	$$PWD/spectrum/WasapiLoopbackCapture.h \
 	$$PWD/version.h

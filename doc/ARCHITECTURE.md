@@ -20,7 +20,9 @@ There are two kinds of files, with separate code for each:
 | `OutputDevice` | Access to the output devices of Windows: the default one, and the sample rate of the one that a `Device:` line selects. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. |
 | `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
-| `spectrum/SpectrumWidget` | Temporary window that draws it. |
+| `spectrum/SpectrumSource` | Combines capture and analysis for a display: the current levels, with their fall over time. |
+| `spectrum/SpectrumControls` | Sliders for the fall speed and the smoothing, and their saved values. |
+| `spectrum/SpectrumWidget` | Temporary window that draws the spectrum. |
 
 `3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.
 
@@ -52,7 +54,9 @@ There are two kinds of files, with separate code for each:
 
 ## Spectrum
 
-A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer` and draws the line that the analyzer returns. The line rises at once and falls at a constant speed. The fall speed and the smoothing are saved with `QSettings`. The window is temporary, see `backlog.md`.
+A separate window, opened with the "Spectrum" button. On a timer, `SpectrumWidget` updates its `SpectrumSource` and draws the levels. The source puts the captured audio into the ring buffer of `SpectrumAnalyzer`. A level rises at once and falls at a constant speed. The fall speed and the smoothing are saved with `QSettings`. The window is temporary, see `backlog.md`.
+
+The captured audio includes the effect of E-APO: measured on one device, where E-APO is installed as SFX/EFX.
 
 `SpectrumAnalyzer` runs three FFTs of different lengths over the most recent audio, each for one part of the frequency axis:
 
