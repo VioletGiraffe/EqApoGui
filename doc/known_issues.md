@@ -15,7 +15,6 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
 - **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.
 - **If E-APO applies a profile to several devices with different sample rates, the response curve is right only for one of them**: the default output device, or else the first active one that the `Device:` line matches.
-- **`SpectrumWidget` is not reviewed**, because it is temporary.
 
 ## Open
 

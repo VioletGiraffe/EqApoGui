@@ -25,7 +25,6 @@ SOURCES += \
 	$$PWD/spectrum/SpectrumAnalyzer.cpp \
 	$$PWD/spectrum/SpectrumControls.cpp \
 	$$PWD/spectrum/SpectrumSource.cpp \
-	$$PWD/spectrum/SpectrumWidget.cpp \
 	$$PWD/spectrum/WasapiLoopbackCapture.cpp
 
 HEADERS += \
@@ -40,7 +39,6 @@ HEADERS += \
 	$$PWD/spectrum/SpectrumAnalyzer.h \
 	$$PWD/spectrum/SpectrumControls.h \
 	$$PWD/spectrum/SpectrumSource.h \
-	$$PWD/spectrum/SpectrumWidget.h \
 	$$PWD/spectrum/WasapiLoopbackCapture.h \
 	$$PWD/version.h
 

@@ -1,6 +1,5 @@
 #include "MainWindow.h"
 #include "ProfileEditorWindow.h"
-#include "spectrum/SpectrumWidget.h"
 #include "version.h"
 
 #include <QAction>
@@ -108,14 +107,6 @@ MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWind
 		QDesktopServices::openUrl(QUrl::fromLocalFile(_config.configFolder()));
 	});
 	buttonsLayout->addWidget(openFolder);
-
-	QPushButton* spectrumButton = new QPushButton("Spectrum", this);
-	connect(spectrumButton, &QPushButton::clicked, this, [] {
-		auto* spectrumWindow = new SpectrumWidget(); // top-level window, closes independently of the main one
-		spectrumWindow->setAttribute(Qt::WA_DeleteOnClose);
-		spectrumWindow->show();
-	});
-	buttonsLayout->addWidget(spectrumButton);
 
 	mainLayout->addLayout(buttonsLayout);
 	//mainLayout->addStretch();

@@ -22,7 +22,6 @@ There are two kinds of files, with separate code for each:
 | `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
 | `spectrum/SpectrumSource` | Combines capture and analysis for a display: the current levels, with their fall over time. |
 | `spectrum/SpectrumControls` | Sliders for the fall speed and the smoothing, and their saved values. |
-| `spectrum/SpectrumWidget` | Temporary window that draws the spectrum. |
 
 `3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.
 
@@ -55,7 +54,7 @@ There are two kinds of files, with separate code for each:
 
 ## Spectrum
 
-The profile editor draws the spectrum behind the response curve. A separate window, opened with the "Spectrum" button, draws it alone. That one is temporary, see `backlog.md`. Both update their own `SpectrumSource` on a timer and draw its levels. The source puts the captured audio into the ring buffer of `SpectrumAnalyzer`. A level rises at once and falls at a constant speed. All settings are saved with `QSettings`.
+The profile editor draws the spectrum of the playing audio behind the response curve. It updates its `SpectrumSource` on a timer and passes the levels to `FrequencyResponseWidget`. The source puts the captured audio into the ring buffer of `SpectrumAnalyzer`. A level rises at once and falls at a constant speed. All settings are saved with `QSettings`.
 
 The captured audio includes the effect of E-APO: measured on one device, where E-APO is installed as SFX/EFX. Unsaved changes in the editor are not in it. The spectrum always shows the default output device, even if the `Device:` line above the profile selects another one.
 
