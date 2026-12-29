@@ -3,6 +3,7 @@
 
 #include <QTextStream>
 #include <QRegularExpression>
+#include <QStringList>
 
 #include <algorithm>
 #include <iterator>
@@ -28,6 +29,29 @@ static double parseFrequency(QString text)
 	return ok ? frequency : -1.0;
 }
 
+// E-APO skips every line that isn't a command, and every filter that isn't ON
+static bool isIgnoredByEapo(const QString& line)
+{
+	const qsizetype colon = line.indexOf(':');
+	if (colon < 0)
+		return true;
+
+	const QString command = line.first(colon).trimmed();
+	if (command.startsWith("Filter"))
+	{
+		// "ON None" is a placeholder that some tools write.
+		// An inline expression (`...`) can produce any text, "ON" included.
+		// Unicode: E-APO accepts a no-break space as a space.
+		static const QRegularExpression reActiveFilter(R"(^ON\s+(?!None(?![A-Za-z]))[A-Za-z]|`)", QRegularExpression::UseUnicodePropertiesOption);
+		const QString parameters = line.sliced(colon + 1).trimmed();
+		return parameters.startsWith("OFF") || !reActiveFilter.match(parameters).hasMatch();
+	}
+
+	static const QStringList otherCommands = { "Channel", "Convolution", "Copy", "Delay", "Device", "Else", "ElseIf", "EndIf", "Eval",
+		"GraphicEQ", "If", "Include", "LoudnessCorrection", "Preamp", "Stage", "VSTPlugin" };
+	return !otherCommands.contains(command);
+}
+
 std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& filePath)
 {
 	const auto contents = readConfigFile(filePath);
@@ -40,7 +64,6 @@ std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& f
 	ProfileData data;
 	data.fileHash = configFileHash(*contents);
 	QString line;
-	bool hasEnabledUnsupportedFilter = false;
 
 	while (in.readLineInto(&line))
 	{
@@ -52,20 +75,8 @@ std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& f
 		if (!filterResult.has_value())
 			return std::unexpected(filterResult.error());
 
-		auto& filter = filterResult.value();
-		
-		// Enabled unsupported filters block editing (no-op lines like "Filter: ON None" don't)
-		if (auto* unsupported = dynamic_cast<UnsupportedFilter*>(filter.get()))
-		{
-			if (unsupported->isEnabled() && !unsupported->isNoOp())
-				hasEnabledUnsupportedFilter = true;
-		}
-
-		data.filters.push_back(std::move(filter));
+		data.filters.push_back(std::move(*filterResult));
 	}
-
-	if (hasEnabledUnsupportedFilter)
-		return std::unexpected("Profile contains enabled unsupported filters. Please disable them in EQ APO GUI first.");
 
 	return data;
 }
@@ -76,17 +87,19 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 	bool isCommented = trimmedLine.startsWith("#");
 	QString cleanLine = isCommented ? trimmedLine.mid(1).trimmed() : trimmedLine;
 
-	// A commented line that doesn't parse as a known command is a plain comment; an active one is an error
-	const auto errorOrComment = [&](QString&& message) -> std::expected<FilterUniquePtr, QString> {
+	// A line that isn't a valid preamp or supported filter is kept as text, unless it can affect the sound: the curve would be wrong without it
+	const auto errorOrText = [&](QString&& message) -> std::expected<FilterUniquePtr, QString> {
 		if (isCommented)
 			return std::make_unique<CommentLine>(cleanLine);
+		if (isIgnoredByEapo(cleanLine))
+			return std::make_unique<IgnoredLine>(cleanLine);
 		return std::unexpected(std::move(message));
 	};
 
 	if (const auto preamp = parsePreampLine(cleanLine); preamp.isPreampLine)
 	{
 		if (!preamp.gain.has_value())
-			return errorOrComment("Failed to parse Preamp line: " + line);
+			return errorOrText("Failed to parse Preamp line: " + line);
 
 		return std::make_unique<PreampFilter>(*preamp.gain, !isCommented);
 	}
@@ -99,13 +112,10 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 		static const QRegularExpression reHeader(R"(^Filter\s*[0-9]*\s*:\s*(ON|OFF)\s+([A-Za-z]+))");
 		const auto header = reHeader.match(cleanLine);
 		if (!header.hasMatch())
-			return errorOrComment("Malformed filter line: " + line);
+			return errorOrText("Malformed filter line: " + line);
 
 		const bool enabled = !isCommented && header.captured(1) == "ON";
 		const QString token = header.captured(2);
-
-		if (token == "None") // placeholder lines written by some tools; E-APO creates no filter for them
-			return std::make_unique<UnsupportedFilter>(cleanLine, enabled, /*noOp=*/true);
 
 		struct TokenMapping { const char* token; BiquadType type; bool centerFreq; };
 		static constexpr TokenMapping tokenMap[] = {
@@ -121,7 +131,7 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 		const auto* mapping = std::find_if(std::begin(tokenMap), std::end(tokenMap),
 			[&token](const TokenMapping& m) { return token == m.token; });
 		if (mapping == std::end(tokenMap))
-			return std::make_unique<UnsupportedFilter>(cleanLine, enabled); // unknown filter type - preserved; blocks editing while enabled
+			return errorOrText("Unsupported filter type, please disable this line in E-APO's Configuration Editor first: " + line);
 
 		const BiquadType type = mapping->type;
 		const bool isShelf = type == BiquadType::LowShelf || type == BiquadType::HighShelf;
@@ -137,13 +147,13 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 
 		const QString fcText = frequencyPattern.match(params).captured(1);
 		if (fcText.isEmpty())
-			return errorOrComment("No Fc in filter line: " + line);
+			return errorOrText("No Fc in filter line: " + line);
 		const double fc = parseFrequency(fcText);
 
 		// Stored for every type, but E-APO uses it only for peaking filters and shelves
 		const QString gainText = gainPattern.match(params).captured(1);
 		if (gainText.isEmpty() && (type == BiquadType::Peaking || isShelf))
-			return errorOrComment("No gain in filter line: " + line);
+			return errorOrText("No gain in filter line: " + line);
 		const double gain = gainText.toDouble();
 
 		// Width: Q, or bandwidth in octaves (except shelves), or slope in dB (shelves only) - later ones take precedence, as in E-APO
@@ -165,17 +175,13 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& 
 			widthKind = WidthKind::Default;
 
 		if (widthKind == WidthKind::Default && (type == BiquadType::Peaking || type == BiquadType::AllPass))
-			return errorOrComment("No Q or bandwidth in filter line: " + line);
+			return errorOrText("No Q or bandwidth in filter line: " + line);
 
 		return std::make_unique<BiquadFilter>(type, mapping->centerFreq, fc, gain, widthKind, width, enabled);
 	}
 
-	if (isCommented)
-		return std::make_unique<CommentLine>(cleanLine);
-
-	// Unrecognized active command (GraphicEQ:, Convolution:, Device:, ...) - it would affect processing
-	// without being represented here, so treat as enabled unsupported and let parseProfile refuse the profile
-	return std::make_unique<UnsupportedFilter>(cleanLine, true);
+	// Only the name: a GraphicEQ line can have thousands of characters
+	return errorOrText("Unsupported command, please disable it in E-APO's Configuration Editor first: " + cleanLine.section(':', 0, 0));
 }
 
 ProfileParser::PreampLine ProfileParser::parsePreampLine(const QString& cleanLine)

@@ -116,16 +116,21 @@ TEST_CASE("Loaded and saved profiles have the same response as in E-APO", "[prof
 	}
 }
 
-TEST_CASE("Saving a profile keeps comments and disabled lines in their order", "[profile]")
+TEST_CASE("Saving a profile keeps comments and ignored or disabled lines in their order", "[profile]")
 {
 	const QByteArray profile =
 		"# Наушники: 100% # x\r\n"
+		"Room EQ V5.20\r\n"
+		"Notes: 50% # x\r\n"
 		"Preamp: -3.25 dB\r\n"
 		"Filter: ON PK Fc 100 Hz Gain -6 dB Q 2\r\n"
 		"# Filter: ON LSC Fc 80 Hz Gain 3 dB Q 0.7\r\n"
 		"# Filter: ON HS 6 dB Fc 8000.5 Hz Gain 1.125 dB\r\n"
 		"# GraphicEQ: 25 0; 40 3\r\n"
 		"Filter: ON None\r\n"
+		"Filter  3: OFF PK Fc 100 Hz Gain 0 dB Q 0\r\n"
+		"Filter: OFF PK Fc `frequency` Hz Gain 3 dB Q 1\r\n"
+		"# Filter 4: ON IIR Order 1 Coefficients 1 0 1 0\r\n"
 		"# Preamp: 2 dB\r\n"
 		"Filter: ON NO Fc 60.1250 Hz BW Oct 0.5\r\n";
 
@@ -139,14 +144,33 @@ TEST_CASE("Saving a profile keeps comments and disabled lines in their order", "
 TEST_CASE("A profile with an active line that the app can't represent is refused", "[profile]")
 {
 	const QByteArray line = GENERATE(as<QByteArray>{},
-		"GraphicEQ: 25 0; 40 3",
+		"Channel: L",
 		"Convolution: room.wav",
-		"Device: Speakers",
+		"Copy: L=R",
+		"Delay: 10 ms",
+		"  Device : Speakers",
+		"Else:",
+		"ElseIf: 1",
+		"EndIf:",
+		"Eval: a=1",
+		"GraphicEQ: 25 0; 40 3",
+		"If: 1",
+		"Include: other.txt",
+		"LoudnessCorrection: State 1 ReferenceLevel 75 ReferenceOffset 0 Attenuation 1",
+		"Stage: capture",
+		"VSTPlugin: Library x.dll",
+		"Filters: ON PK Fc 100 Hz Gain 3 dB Q 1",
+		"Filter:ON  Nonesuch Fc 100 Hz",
+		"Filter:\u00A0ON PK Fc 100 Hz Gain 3 dB Q 1",
+		"Filter: ON\u00A0PK Fc 100 Hz Gain 3 dB Q 1",
+		"Filter: `state` PK Fc 100 Hz Gain 3 dB Q 1",
+		"Filter: ON `type` Fc 100 Hz Gain 3 dB Q 1",
 		"Filter: ON IIR Order 2 Coefficients 1 0 0 1 0 0",
 		"Filter: ON pk Fc 100 Hz Gain 3 dB Q 1",
 		"Filter: ON PK Gain 3 dB Q 1",
 		"Filter: ON PK Fc 100 Hz Q 1",
 		"Filter: ON PK Fc 100 Hz Gain 3 dB",
+		"Filter: ON PK Fc 100 Hz Gain 3 dB Q 0",
 		"Filter: ON AP Fc 100 Hz",
 		"Filter: ON LS Fc 100 Hz",
 		"Preamp: 1-2 dB");

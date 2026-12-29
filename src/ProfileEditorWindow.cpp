@@ -140,10 +140,15 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 	boxLayout->setContentsMargins(0, 1, 0, 1);
 	boxLayout->setSpacing(6);
 
-	// Comment lines are read-only text, no enable checkbox
-	if (auto* comment = dynamic_cast<CommentLine*>(filter))
+	auto* preamp = dynamic_cast<PreampFilter*>(filter);
+	auto* biquad = dynamic_cast<BiquadFilter*>(filter);
+
+	// Comments and ignored lines are read-only text, no enable checkbox
+	if (!preamp && !biquad)
 	{
-		QLabel* label = new QLabel(comment->displayName(), filterBox);
+		QLabel* label = new QLabel(filterBox);
+		label->setTextFormat(Qt::PlainText);
+		label->setText(filter->displayName());
 		label->setStyleSheet("color: gray;");
 		boxLayout->addWidget(label);
 		boxLayout->addStretch();
@@ -160,7 +165,7 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 	});
 	boxLayout->addWidget(enableCheck);
 
-	if (auto* preamp = dynamic_cast<PreampFilter*>(filter))
+	if (preamp)
 	{
 		// Preamp controls
 		boxLayout->addWidget(new QLabel("Preamp Gain:", filterBox));
@@ -176,7 +181,7 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 		});
 		boxLayout->addWidget(gainSpin);
 	}
-	else if (auto* biquad = dynamic_cast<BiquadFilter*>(filter))
+	else
 	{
 		struct TypeEntry { const char* label; BiquadType type; bool centerFreq; };
 		static constexpr TypeEntry typeEntries[] = {
@@ -283,13 +288,6 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 		});
 		boxLayout->addStretch(1);
 		boxLayout->addWidget(deleteBtn);
-	}
-	else if (dynamic_cast<UnsupportedFilter*>(filter))
-	{
-		// Unsupported or no-op filter - just show info
-		QLabel* label = new QLabel(filter->displayName(), filterBox);
-		label->setStyleSheet("color: gray;");
-		boxLayout->addWidget(label);
 	}
 
 	boxLayout->addStretch();

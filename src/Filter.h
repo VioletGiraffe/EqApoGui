@@ -112,25 +112,18 @@ private:
 	bool _enabled = true;
 };
 
-// Unsupported line (preserved as-is)
-class UnsupportedFilter final : public IFilter {
+// Active line without an effect in E-APO, such as a title or an unused filter (preserved verbatim)
+class IgnoredLine final : public IFilter {
 public:
-	// noOp: valid line with no effect in E-APO (e.g. "Filter: ON None" placeholders), doesn't block editing the profile
-	UnsupportedFilter(const QString& originalLine, bool enabled, bool noOp = false)
-		: _originalLine(originalLine), _enabled(enabled), _noOp(noOp) {}
+	explicit IgnoredLine(const QString& text) : _text(text) {}
 
 	QString toConfigLine() const override;
 	QString displayName() const override;
-	bool isEnabled() const override { return _enabled; }
-	void setEnabled(bool enabled) override { _enabled = enabled; }
-
-	QString originalLine() const { return _originalLine; }
-	bool isNoOp() const { return _noOp; }
+	bool isEnabled() const override { return true; } // saveProfile would add a '#' prefix otherwise
+	void setEnabled(bool) override {}
 
 private:
-	QString _originalLine;
-	bool _enabled;
-	bool _noOp;
+	QString _text;
 };
 
 // Comment line (preserved verbatim, never enabled; saveProfile re-adds the '#' prefix)

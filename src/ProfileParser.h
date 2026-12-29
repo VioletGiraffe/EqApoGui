@@ -17,7 +17,7 @@ struct ProfileData {
 class ProfileParser {
 public:
 	// Parse a profile file and return filters
-	// Returns error if enabled unsupported filters are found
+	// Returns an error if a line that affects the sound is malformed or not supported
 	static std::expected<ProfileData, QString> parseProfile(const QString& filePath);
 
 	// Write filters back to profile file

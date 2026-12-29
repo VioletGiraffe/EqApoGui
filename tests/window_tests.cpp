@@ -9,6 +9,7 @@
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFile>
+#include <QGroupBox>
 #include <QLayout>
 #include <QMainWindow>
 #include <QMessageBox>
@@ -392,6 +393,20 @@ TEST_CASE("A profile that can't be loaded is not opened in the editor", "[window
 	REQUIRE(messages.size() == 1);
 	CHECK(messages[0].startsWith("Failed to load profile"));
 	CHECK_FALSE(openedEditor(parent));
+}
+
+TEST_CASE("Comments and ignored lines can't be turned on or off in the profile editor", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents + "# GraphicEQ: 25 0; 40 3\r\nNotes: a <b>title</b>\r\nFilter 2: OFF PK Fc 100 Hz Gain 0 dB Q 0\r\n");
+
+	MessageBoxCloser messageBoxes;
+	QWidget parent;
+	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), &parent);
+	REQUIRE(openedEditor(parent));
+	CHECK(messageBoxes.takeMessages().isEmpty());
+	CHECK(openedEditor(parent)->findChildren<QGroupBox*>().size() == 5);
+	CHECK(openedEditor(parent)->findChildren<QCheckBox*>().size() == 2); // The preamp and the peaking filter
 }
 
 TEST_CASE("Saving in the profile editor", "[window]")

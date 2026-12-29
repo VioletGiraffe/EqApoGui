@@ -168,14 +168,14 @@ QString CommentLine::displayName() const
 	return "# " + _text;
 }
 
-QString UnsupportedFilter::toConfigLine() const
+QString IgnoredLine::toConfigLine() const
 {
-	return _originalLine;
+	return _text;
 }
 
-QString UnsupportedFilter::displayName() const
+QString IgnoredLine::displayName() const
 {
-	return (_noOp ? "[Ignored] " : "[Unsupported] ") + _originalLine;
+	return "[Ignored] " + _text;
 }
 
 std::vector<double> calculateFrequencyResponse(
@@ -202,7 +202,7 @@ std::vector<double> calculateFrequencyResponse(
 			for (size_t i = 0; i < frequencies.size(); ++i)
 				response[i] += coef.gainDbAt(frequencies[i], sampleRate);
 		}
-		// Unsupported filters and comments contribute nothing
+		// Comments and ignored lines contribute nothing
 	}
 
 	return response;

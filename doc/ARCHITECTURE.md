@@ -38,7 +38,8 @@ There are two kinds of files, with separate code for each:
   - `PreampFilter`
   - `BiquadFilter`: all biquad types of E-APO. The width is kept in the form the file uses (Q, bandwidth, slope or none), because each form has its own rules in E-APO.
   - `CommentLine`
-  - `UnsupportedFilter`: any other command; its text is kept. A profile with an active one is refused, because the drawn curve would be wrong. Placeholders without an effect (`Filter: ON None`) are allowed.
+  - `IgnoredLine`: an active line that E-APO skips, such as a title or an unused filter. Its text is kept.
+- A profile with any other active line is refused, because the drawn curve would be wrong: an unsupported command, or a filter with missing values.
 - Before saving, the editor compares the file with the hash from when it was opened. If the file was changed since, it asks whether to overwrite it.
 - A disabled filter is saved as a commented-out line. `OFF` is read as disabled too; E-APO itself ignores such lines.
 - `BiquadFilter::coefficients()` uses the formulas of the RBJ Audio EQ Cookbook, as E-APO does, with E-APO's default widths and corner frequencies. The coefficients depend on the sample rate, so the editor uses the rate of the default output device.
