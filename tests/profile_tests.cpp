@@ -272,7 +272,12 @@ TEST_CASE("A profile with an active line that the app can't represent is refused
 		"Filter: ON PK Fc 100 Hz Gain 3 dB Q 0",
 		"Filter: ON AP Fc 100 Hz",
 		"Filter: ON LS Fc 100 Hz",
-		"Preamp: 1-2 dB");
+		"Filter: ON AP Fc 100 Hz BW Oct 0",
+		"Filter: ON LS `slope` Fc 100 Hz Gain 3 dB",
+		"Preamp: `a` dB",
+		"Preamp: -5`a` dB",
+		"Preamp: - dB",
+		"Preamp: 5e dB");
 	CAPTURE(line);
 
 	const ConfigFolder folder;

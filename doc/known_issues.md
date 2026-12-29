@@ -4,7 +4,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 
 ## Accepted
 
-- **Profiles with an active command the app can't draw are refused** (`GraphicEQ:`, `Convolution:`, `Device:` and so on). The curve would be silently wrong.
+- **Profiles with an active command the app can't draw are refused** (`GraphicEQ:`, `Convolution:`, `Device:` and so on, or any line with an inline expression). The curve would be silently wrong.
 - **Changing a value of a filter or preamp rewrites its whole line in the app's own format.** The filter number, a trailing comment and values that E-APO ignores for the filter type are dropped, and `PEQ` and `Modal` become `PK`. Lines without a changed value keep their text.
 - **Text after `#` in a filter or preamp line is not treated as a comment**, but parsed as part of the line, as in E-APO.
 - **After an external change to `config.txt`, the user's last change in the app is discarded**, with a message. The folder is not watched: the check happens right before saving.
@@ -23,9 +23,6 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)
 
 **Minor**
-- Malformed numbers are accepted silently: a gain of `-3.0-` becomes 0 dB, while E-APO reads -3. (`ProfileParser::parseLine`)
-- An inline expression (`` `...` ``) in an otherwise valid filter line is ignored, so the curve can be wrong: E-APO inserts its result into the line. (`ProfileParser::parseLine`)
-- A bandwidth of zero (`BW Oct 0`) is drawn wrong for filter types with a default width: E-APO then uses the default as a bandwidth in octaves, the app uses it as Q. (`ProfileParser::parseLine`)
 - "Create new EQ" leaves an empty profile file behind if `config.txt` disappears at that moment. (`EqApoConfig::createNewProfile`)
 - Ticking or unticking the global preamp limits it to +-30 dB and rounds it to two decimals. (`MainWindow`)
 

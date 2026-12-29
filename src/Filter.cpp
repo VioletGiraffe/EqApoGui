@@ -94,6 +94,11 @@ double BiquadCoefficients::gainDbAt(double frequency, double sampleRate) const
 	return 20.0 * std::log10(numMag / denMag);
 }
 
+double BiquadFilter::defaultQ(BiquadType type)
+{
+	return type == BiquadType::Notch ? 30.0 : 1.0 / std::numbers::sqrt2;
+}
+
 BiquadCoefficients BiquadFilter::coefficients(double sampleRate) const
 {
 	const double A = std::pow(10.0, _gain / 40.0); // Used only by the types that have a gain
@@ -118,7 +123,7 @@ BiquadCoefficients BiquadFilter::coefficients(double sampleRate) const
 	const double cosW0 = std::cos(w0);
 	const double sinW0 = std::sin(w0);
 
-	double inverseQ = _type == BiquadType::Notch ? 1.0 / 30.0 : std::numbers::sqrt2; // E-APO's defaults. Peaking and all-pass always have a width.
+	double inverseQ = 1.0 / defaultQ(_type);
 	if (_widthKind == WidthKind::Q)
 		inverseQ = 1.0 / _width;
 	else if (_widthKind == WidthKind::BandwidthOct)

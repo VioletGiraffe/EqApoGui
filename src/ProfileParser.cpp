@@ -11,21 +11,39 @@
 // name and unit are regular expressions, extraNumberChars is added to the characters allowed in the number.
 static QRegularExpression parameterPattern(const QString& name, const QString& unit, const QString& extraNumberChars = {})
 {
-	return QRegularExpression(name + "\\s*([\\d.eE+\\-" + extraNumberChars + "]+)\\s*" + unit);
+	// Unicode: E-APO accepts a no-break space as a space
+	return QRegularExpression(name + "\\s*([0-9.eE+\\-" + extraNumberChars + "]+)\\s*" + unit, QRegularExpression::UseUnicodePropertiesOption);
 }
 
-// Returns -1 if the text isn't a number
+// E-APO reads some numbers with strtod() and some with scanf(). They differ in what an exponent without digits means, as in "5e".
+enum class UnfinishedExponent { Ignored, Error };
+
+// Like E-APO, reads the number at the start of the text and ignores the rest: "-3.0-" is -3. Empty if the text doesn't start with a number.
+static std::optional<double> parseLeadingNumber(const QString& text, UnfinishedExponent unfinishedExponent)
+{
+	static const QRegularExpression number(R"(^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?)");
+	const auto match = number.match(text);
+	if (!match.hasMatch())
+		return {};
+
+	const bool exponentIsUnfinished = !match.hasCaptured(2) && text.sliced(match.capturedEnd()).startsWith('e', Qt::CaseInsensitive);
+	if (exponentIsUnfinished && unfinishedExponent == UnfinishedExponent::Error)
+		return {};
+
+	return match.captured().toDouble();
+}
+
+// Returns -1 if the text isn't a number, like E-APO
 static double parseFrequency(QString text)
 {
 	text.remove(QChar::Nbsp); // Some locales separate the thousands with it
+	const auto number = parseLeadingNumber(text, UnfinishedExponent::Error);
+	if (!number)
+		return -1.0;
 
-	// Room EQ Wizard separates the thousands with a dot, so E-APO reads a dot before exactly three final digits as such a separator
-	static const QRegularExpression thousandsDot(R"(^([^.eE]+)\.(\d{3})$)");
-	text.replace(thousandsDot, "\\1\\2");
-
-	bool ok = false;
-	const double frequency = text.toDouble(&ok);
-	return ok ? frequency : -1.0;
+	// Room EQ Wizard separates the thousands with a dot, so E-APO takes a dot before the last three characters for such a separator
+	const bool isInThousands = text.size() >= 5 && text[text.size() - 4] == '.' && !text.contains('e', Qt::CaseInsensitive);
+	return isInThousands ? *number * 1000.0 : *number;
 }
 
 // Like E-APO: a line that isn't valid UTF-8 is read in the ANSI encoding of the system
@@ -104,6 +122,9 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QByteArra
 		return std::unexpected(std::move(message));
 	};
 
+	if (cleanLine.contains('`'))
+		return errorOrText("Inline expressions are not supported, please disable this line in E-APO's Configuration Editor first: " + cleanLine.section(':', 0, 0));
+
 	if (const auto preamp = parsePreampLine(cleanLine); preamp.isPreampLine)
 	{
 		if (!preamp.gain.has_value())
@@ -162,7 +183,7 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QByteArra
 		const QString gainText = gainPattern.match(params).captured(1);
 		if (gainText.isEmpty() && (type == BiquadType::Peaking || isShelf))
 			return errorOrText("No gain in filter line: " + line);
-		const double gain = gainText.toDouble();
+		const double gain = parseLeadingNumber(gainText, UnfinishedExponent::Ignored).value_or(0.0);
 
 		// Width: Q, or bandwidth in octaves (except shelves), or slope in dB (shelves only) - later ones take precedence, as in E-APO
 		WidthKind widthKind = WidthKind::Default;
@@ -171,7 +192,7 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QByteArra
 			if (const auto match = pattern.match(params); match.hasMatch())
 			{
 				widthKind = kind;
-				width = match.captured(1).toDouble();
+				width = parseLeadingNumber(match.captured(1), UnfinishedExponent::Ignored).value_or(0.0);
 			}
 		};
 		useWidthIfGiven(WidthKind::Q, qPattern);
@@ -179,11 +200,16 @@ std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QByteArra
 			useWidthIfGiven(WidthKind::SlopeDb, slopePattern);
 		else
 			useWidthIfGiven(WidthKind::BandwidthOct, bandwidthPattern);
-		if (width == 0.0) // E-APO treats a Q or a slope of zero as not given
-			widthKind = WidthKind::Default;
+		if (width == 0.0) // E-APO treats zero as not given
+		{
+			if (type == BiquadType::Peaking || type == BiquadType::AllPass)
+				return errorOrText("No Q or bandwidth in filter line: " + line);
 
-		if (widthKind == WidthKind::Default && (type == BiquadType::Peaking || type == BiquadType::AllPass))
-			return errorOrText("No Q or bandwidth in filter line: " + line);
+			if (widthKind == WidthKind::BandwidthOct)
+				width = BiquadFilter::defaultQ(type); // E-APO uses the number of its default Q as octaves then
+			else
+				widthKind = WidthKind::Default;
+		}
 
 		return std::make_unique<BiquadFilter>(type, mapping->centerFreq, fc, gain, widthKind, width, enabled);
 	}
@@ -196,17 +222,15 @@ ProfileParser::PreampLine ProfileParser::parsePreampLine(const QString& cleanLin
 {
 	// E-APO matches the trimmed key "Preamp" exactly (case-sensitively, spaces before ':' allowed) and scans
 	// the value as "<number> dB" where the "dB" suffix is not actually verified, so it is optional here too
-	static const QRegularExpression rePreamp(R"(^Preamp\s*:\s*([-+0-9.eE,]+))");
+	static const QRegularExpression rePreamp(R"(^Preamp\s*:\s*([-+0-9.eE,]+))", QRegularExpression::UseUnicodePropertiesOption);
 	const auto match = rePreamp.match(cleanLine);
-	if (!match.hasMatch())
+	if (!match.hasMatch() || cleanLine.contains('`')) // An inline expression can change the number
 		return {};
 
 	QString gainString = match.captured(1);
 	gainString.replace(',', '.'); // E-APO accepts comma as decimal mark
 
-	bool ok = false;
-	const double gain = gainString.toDouble(&ok);
-	return { .isPreampLine = true, .gain = ok ? std::optional(gain) : std::nullopt };
+	return { .isPreampLine = true, .gain = parseLeadingNumber(gainString, UnfinishedExponent::Error) };
 }
 
 static QByteArray lineToSave(const IFilter& filter)

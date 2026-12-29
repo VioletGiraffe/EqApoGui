@@ -106,6 +106,7 @@ public:
 	bool isShelf() const { return _type == BiquadType::LowShelf || _type == BiquadType::HighShelf; }
 	bool hasGain() const { return _type == BiquadType::Peaking || isShelf(); } // E-APO ignores gain for the other types
 	bool requiresWidth() const { return _type == BiquadType::Peaking || _type == BiquadType::AllPass; } // no E-APO default width for these
+	static double defaultQ(BiquadType type); // E-APO's Q if no width is given. Not for shelves and the types that require a width.
 	QString typeToken() const;
 
 	// The formulas of the RBJ Audio EQ Cookbook (https://www.w3.org/TR/audio-eq-cookbook/),

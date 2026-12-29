@@ -35,9 +35,9 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 
 	_lines = contents->split('\n');
 
-	// The keys are matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':'
-	static const QRegularExpression reInclude(R"(^Include\s*:\s*(.+))");
-	static const QRegularExpression reSectionStart(R"(^(Device|Channel)\s*:)");
+	// The keys are matched like E-APO does: trimmed, case-sensitive, spaces allowed before ':', no-break ones too
+	static const QRegularExpression reInclude(R"(^Include\s*:\s*(.+))", QRegularExpression::UseUnicodePropertiesOption);
+	static const QRegularExpression reSectionStart(R"(^(Device|Channel)\s*:)", QRegularExpression::UseUnicodePropertiesOption);
 
 	QString deviceLine; // The Device line that applies to the current line
 	QString commonChannelLine; // The last Channel line above all Device lines: it applies to every device that has no Channel line of its own

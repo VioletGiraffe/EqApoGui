@@ -136,14 +136,14 @@ TEST_CASE("The controlled preamp line", "[config]")
 
 	SECTION("The first active one of several")
 	{
-		folder.write("config.txt", "#Preamp: -1 dB\r\nPreamp: abc\r\nPreamp: -2,5 dB\r\nPreamp: -3 dB\r\n");
+		folder.write("config.txt", "#Preamp: -1 dB\r\nPreamp: abc\r\nPreamp: 5e dB\r\nPreamp: -2,5- dB\r\nPreamp: -3 dB\r\n");
 		load(config);
 		CHECK(config.preamp().gain == -2.5);
 		CHECK(config.preamp().enabled);
 
 		config.setPreampGain(-4, true);
 		save(config);
-		CHECK(folder.read("config.txt") == "#Preamp: -1 dB\r\nPreamp: abc\r\nPreamp: -4 dB\r\nPreamp: -3 dB\r\n");
+		CHECK(folder.read("config.txt") == "#Preamp: -1 dB\r\nPreamp: abc\r\nPreamp: 5e dB\r\nPreamp: -4 dB\r\nPreamp: -3 dB\r\n");
 	}
 
 	SECTION("The first one if none are active")
@@ -170,6 +170,24 @@ TEST_CASE("The controlled preamp line", "[config]")
 		save(config);
 		CHECK(folder.read("config.txt") == "#Preamp: 0 dB\r\nDevice: A\r\nInclude: a.txt\r\n#Include: b.txt\r\n");
 	}
+}
+
+TEST_CASE("config.txt with no-break spaces and inline expressions", "[config]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", "Preamp: -5`a` dB\r\nPreamp\u00A0:\u00A0-2 dB\r\nDevice\u00A0: X\r\n#\u00A0Include\u00A0:\u00A0a.txt\r\n");
+	EqApoConfig config{ folder.path() };
+	load(config);
+	CHECK(config.preamp().gain == -2.0);
+	CHECK(profileStates(config) == QStringList{ "a.txt" });
+	CHECK(profileSections(config) == QStringList{ "Device\u00A0: X" });
+
+	config.setPreampGain(-3, true);
+	config.setProfileEnabled(0, true);
+	save(config);
+	CHECK(folder.read("config.txt") == "Preamp: -5`a` dB\r\nPreamp: -3 dB\r\nDevice\u00A0: X\r\n\u00A0Include\u00A0:\u00A0a.txt\r\n");
+	load(config);
+	CHECK(profileStates(config) == QStringList{ "+a.txt" });
 }
 
 TEST_CASE("Nothing is saved after a failed load of config.txt", "[config]")
