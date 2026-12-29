@@ -348,7 +348,11 @@ void MainWindow::editConfigTxt()
 TextEditorWindow* MainWindow::editFile(const QString& fileName)
 {
 	const QString filePath = QDir{ _config.configFolder() }.filePath(fileName); // An Include path can be absolute
-	return TextEditorWindow::openFile(filePath, this, { .settingsRootKey = "textEditor", .encoding = encodingForTextEditor(filePath) });
+	return TextEditorWindow::openFile(filePath, this, {
+		.settingsRootKey = "textEditor",
+		.encoding = encodingForTextEditor(filePath),
+		.initialize = [](TextEditorWindow& window) { window.editor().setLanguage("Equalizer APO"); } // See syntax/equalizer-apo.xml
+	});
 }
 
 void MainWindow::filterProfiles(const QString& searchText)

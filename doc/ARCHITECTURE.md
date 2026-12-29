@@ -18,6 +18,7 @@ There are two kinds of files, with separate code for each:
 | `FrequencyResponseWidget` | Draws that response for a profile, and the spectrum behind it. |
 | `ConfigFile` | Reading, hashing and saving a file, commenting out a line, and finding out the encoding for the text editor, used for both kinds. |
 | `OutputDevice` | Access to the output devices of Windows: the default one, and the sample rate of the one that a `Device:` line selects. |
+| `syntax/equalizer-apo.xml` | Syntax highlighting of the text editor for both kinds of files, a definition in the format of KDE's library. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. |
 | `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
 | `spectrum/SpectrumSource` | Combines capture and analysis for a display: the current levels, with their fall over time. |
@@ -48,6 +49,7 @@ Libraries:
   - `PreampFilter`
   - `BiquadFilter`: all biquad types of E-APO. The width is kept in the form the file uses (Q, bandwidth, slope or none), because each form has its own rules in E-APO.
   - `TextLine`: a line without an effect in E-APO, such as a comment, a title, an unused filter or a blank line.
+- The syntax highlighting has the same rules once more, as regular expressions: the text editor shows lines without an effect in gray or without colors. A test compares both.
 - Every `IFilter` keeps the line it was loaded from. Saving writes that line again unless a value was changed; turning it on or off only changes the `#` or `OFF`.
 - A profile with any other active line is refused, because the drawn curve would be wrong: an unsupported command, a filter with missing values, or an inline expression, which only E-APO can evaluate.
 - In the editor, the filter list is a dock widget and the plot is the central widget. So the list can be on any side of the plot or in its own window, and the plot gets the extra space when the window grows. `enablePersistence()` from `qtutils` saves and restores the layout and the window size.

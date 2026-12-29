@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language [
+  <!ENTITY number "(?:[0-9]+(?:[.,][0-9]+)*|[.,][0-9]+)(?:[eE][+-]?[0-9]+)?">
+]>
+<!--
+    SPDX-License-Identifier: Apache-2.0
+
+    Configuration files of Equalizer APO: config.txt and the files it includes.
+    Shows what Equalizer APO does with a line: it skips comments and filters that aren't ON, and lines without a known command.
+    ProfileParser follows the same rules, and the tests compare the two.
+-->
+<language name="Equalizer APO" section="Configuration" version="1" kateversion="5.79" extensions="" license="Apache-2.0">
+  <highlighting>
+    <list name="Constants">
+      <item>true</item>
+      <item>false</item>
+      <item>stage</item>
+      <item>deviceName</item>
+      <item>connectionName</item>
+      <item>deviceGuid</item>
+      <item>inputChannelCount</item>
+      <item>outputChannelCount</item>
+      <item>sampleRate</item>
+    </list>
+    <list name="Filter Types">
+      <item>PK</item>
+      <item>PEQ</item>
+      <item>Modal</item>
+      <item>LP</item>
+      <item>LPQ</item>
+      <item>HP</item>
+      <item>HPQ</item>
+      <item>BP</item>
+      <item>NO</item>
+      <item>AP</item>
+      <item>LS</item>
+      <item>LSC</item>
+      <item>HS</item>
+      <item>HSC</item>
+      <item>IIR</item>
+    </list>
+
+    <contexts>
+      <!-- A line starts here: every other context ends with the line -->
+      <context name="Line" attribute="Normal Text" lineEndContext="#stay">
+        <RegExpr attribute="Comment" String="^\s*#.*$"/>
+        <!-- Not ON. An inline expression can produce any text, ON included. -->
+        <RegExpr attribute="Comment" String="^\s*Filter[^:]*:(?:\s*OFF.*|(?!\s*ON\s+(?!None(?![A-Za-z]))[A-Za-z])[^`]*)$"/>
+        <RegExpr attribute="Command" context="Filter" String="^\s*Filter[^:]*:"/>
+        <RegExpr attribute="Command" context="Copy" String="^\s*Copy\s*:"/>
+        <RegExpr attribute="Command" context="Channels" String="^\s*Channel\s*:"/>
+        <RegExpr attribute="Command" context="Stages" String="^\s*Stage\s*:"/>
+        <RegExpr attribute="Command" context="Text" String="^\s*(?:Include|Convolution)\s*:"/>
+        <RegExpr attribute="Command" context="Device Pattern" String="^\s*Device\s*:"/>
+        <RegExpr attribute="Command" context="Numbers" String="^\s*(?:Preamp|Delay|GraphicEQ)\s*:"/>
+        <RegExpr attribute="Command" context="Named Values" String="^\s*(?:VSTPlugin|LoudnessCorrection)\s*:"/>
+        <RegExpr attribute="Command" context="Expression" String="^\s*Eval\s*:"/>
+        <RegExpr attribute="Condition" context="Condition" String="^\s*(?:If|ElseIf|Else|EndIf)\s*:"/>
+      </context>
+
+      <context name="Filter" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <keyword attribute="Filter Type" String="Filter Types"/>
+        <IncludeRules context="Number"/>
+      </context>
+
+      <!-- L=0.5*L+-6dB*2: the signs are operators. A number alone is a channel, unless it has a decimal point or is 0. -->
+      <context name="Copy" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <RegExpr attribute="Number" String="&number;(?:[dD][bB])?(?=\*)|[0-9]*\.[0-9]+(?:[dD][bB])?|0(?![\p{L}\p{N}_=])"/>
+        <RegExpr attribute="Channel" String="[\p{L}\p{N}_]+"/>
+        <AnyChar attribute="Operator" String="=*+-"/>
+      </context>
+
+      <context name="Channels" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <RegExpr attribute="Channel" String="[^\s`\\]+"/>
+      </context>
+
+      <context name="Stages" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <RegExpr attribute="Constant" String="(?&lt;!\S)(?:pre-mix|post-mix|capture)(?!\S)" insensitive="true"/>
+      </context>
+
+      <context name="Text" attribute="Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+      </context>
+
+      <!-- E-APO evaluates no inline expressions in Device, If and ElseIf lines -->
+      <context name="Device Pattern" attribute="Text" lineEndContext="#pop"/>
+
+      <context name="Condition" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Expression Parts"/>
+      </context>
+
+      <context name="Numbers" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <IncludeRules context="Number"/>
+      </context>
+
+      <context name="Named Values" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <RegExpr attribute="Text" String="&quot;[^&quot;`]*&quot;?"/>
+        <RegExpr attribute="Normal Text" String="[\p{L}_][\p{L}\p{N}_]*"/>
+        <IncludeRules context="Number"/>
+      </context>
+
+      <context name="Expression" attribute="Normal Text" lineEndContext="#pop">
+        <IncludeRules context="Inline Expressions"/>
+        <IncludeRules context="Expression Parts"/>
+      </context>
+
+      <context name="Inline Expression" attribute="Normal Text" lineEndContext="#pop">
+        <Detect2Chars attribute="Inline Expression Mark" char="\" char1="`"/>
+        <DetectChar attribute="Inline Expression Mark" context="#pop" char="`"/>
+        <IncludeRules context="Expression Parts"/>
+      </context>
+
+      <!-- Included by other contexts -->
+
+      <context name="Inline Expressions" attribute="Normal Text" lineEndContext="#pop">
+        <Detect2Chars attribute="Inline Expression Mark" char="\" char1="`"/>
+        <DetectChar attribute="Inline Expression Mark" context="Inline Expression" char="`"/>
+      </context>
+
+      <context name="Number" attribute="Normal Text" lineEndContext="#pop">
+        <RegExpr attribute="Number" String="[+-]?&number;"/>
+      </context>
+
+      <context name="Expression Parts" attribute="Normal Text" lineEndContext="#pop">
+        <RegExpr attribute="Text" String="&quot;(?:[^&quot;\\`]|\\[^`])*&quot;?"/>
+        <keyword attribute="Constant" String="Constants"/>
+        <RegExpr attribute="Function" String="[A-Za-z_]\w*(?=\s*\()"/>
+        <RegExpr attribute="Normal Text" String="[A-Za-z_]\w*"/>
+        <RegExpr attribute="Number" String="&number;"/>
+        <AnyChar attribute="Operator" String="=&lt;&gt;!&amp;|+-*/^?:(),;[]{}"/>
+      </context>
+    </contexts>
+
+    <!-- The styles are chosen for colors that are easy to tell apart within a line, not for their names -->
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="Command" defStyleNum="dsKeyword"/>
+      <itemData name="Condition" defStyleNum="dsControlFlow"/>
+      <itemData name="Filter Type" defStyleNum="dsFunction"/>
+      <itemData name="Channel" defStyleNum="dsDataType"/>
+      <itemData name="Number" defStyleNum="dsString"/>
+      <itemData name="Text" defStyleNum="dsPreprocessor"/>
+      <itemData name="Constant" defStyleNum="dsConstant"/>
+      <itemData name="Function" defStyleNum="dsFunction"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+      <itemData name="Inline Expression Mark" defStyleNum="dsSpecialChar"/>
+    </itemDatas>
+  </highlighting>
+
+  <general>
+    <keywords casesensitive="true"/>
+  </general>
+</language>

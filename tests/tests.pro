@@ -11,8 +11,9 @@ QT += testlib # Simulated mouse clicks
 DESTDIR = bin/$${OUTPUT_DIR}
 OBJECTS_DIR = build/$${OUTPUT_DIR}
 MOC_DIR = build/$${OUTPUT_DIR}
+RCC_DIR = build/$${OUTPUT_DIR}
 
-INCLUDEPATH += ../src
+INCLUDEPATH += ../src ../code-editor/3rdparty/kde/syntax-highlighting/shims
 
 DEFINES += FIXTURES_DIR=\\\"$$PWD/fixtures/\\\"
 
@@ -21,6 +22,7 @@ SOURCES += \
 	main.cpp \
 	profile_tests.cpp \
 	spectrum_tests.cpp \
+	syntax_tests.cpp \
 	window_tests.cpp
 
 HEADERS += \

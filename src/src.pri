@@ -46,4 +46,6 @@ HEADERS += \
 	$$PWD/spectrum/WasapiLoopbackCapture.h \
 	$$PWD/version.h
 
+RESOURCES += $$PWD/resources.qrc
+
 LIBS += -L$${BIN_DIR} -lcode_editor -lksyntaxhighlighting -lqtutils -lcpputils -lOle32

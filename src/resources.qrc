@@ -1,0 +1,6 @@
+<RCC>
+	<!-- KDE's syntax-highlighting library loads the definitions of applications from here -->
+	<qresource prefix="/org.kde.syntax-highlighting/syntax-addons">
+		<file alias="equalizer-apo.xml">syntax/equalizer-apo.xml</file>
+	</qresource>
+</RCC>

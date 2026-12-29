@@ -21,6 +21,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QGroupBox>
+#include <QLabel>
 #include <QLayout>
 #include <QMainWindow>
 #include <QMessageBox>
@@ -789,6 +790,9 @@ TEST_CASE("Saving config.txt in the text editor reloads the main window", "[wind
 	REQUIRE(textEditors().size() == 1); // The second click found the open one
 	TextEditorWindow& editor = *textEditors()[0];
 	CHECK(editor.windowTitle() == "config.txt[*] [" + QDir::toNativeSeparators(folder.path()) + "]");
+
+	const auto labels = editor.findChildren<QLabel*>();
+	CHECK(std::ranges::any_of(labels, [](const QLabel* label) { return label->text().contains("Equalizer APO"); })); // The language, in the status line
 
 	editor.findChild<QPlainTextEdit*>()->appendPlainText("Include: d.txt");
 	CHECK(editor.isWindowModified());

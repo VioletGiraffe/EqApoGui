@@ -10,7 +10,7 @@ A lightweight desktop application for managing Equalizer APO (E-APO) configurati
 - Allows quick adjustment for the global preamp. 
 - Immediately applies changes when you make them.
 - Lets you create a new EQ profile with a single click.
-- Has a built-in text editor for `config.txt` and the profiles.
+- Has a built-in text editor with syntax highlighting for `config.txt` and the profiles.
 
 <img width="512" height="752" alt="image" src="https://github.com/user-attachments/assets/c9c0d8a0-15de-41cd-8e40-f4a60ec6268a" />
 
