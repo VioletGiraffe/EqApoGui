@@ -22,7 +22,7 @@ public:
 
 private:
 	void createNewConfig();
-	void applyPreamp();
+	void applyPreamp(double gain, bool enabled);
 	void applyProfileSelection(const QAbstractButton* changedButton);
 	void saveConfig();
 	bool loadConfig(); // Reports a failure to the user

@@ -42,7 +42,6 @@ MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWind
 	// Preamp section
 	preampCheck = new QCheckBox("Preamp", this);
 	preampSpin = new QDoubleSpinBox(this);
-	preampSpin->setRange(-30.0, 30.0);
 	preampSpin->setSingleStep(0.5);
 	preampSpin->setSuffix(" dB");
 	preampSpin->setEnabled(false);
@@ -124,9 +123,13 @@ MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWind
 	loadConfig();
 
 	connect(profileButtonGroup, &QButtonGroup::buttonToggled, this, &MainWindow::applyProfileSelection);
-	connect(preampCheck, &QCheckBox::toggled, this, &MainWindow::applyPreamp);
+	connect(preampCheck, &QCheckBox::toggled, this, [this](bool checked) {
+		applyPreamp(_config.preamp().gain, checked); // Not the value of the spin box: it is rounded
+	});
 	connect(preampCheck, &QCheckBox::toggled, preampSpin, &QDoubleSpinBox::setEnabled);
-	connect(preampSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &MainWindow::applyPreamp);
+	connect(preampSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double gain) {
+		applyPreamp(gain, preampCheck->isChecked());
+	});
 
 	// Search functionality
 	connect(searchEdit, &QLineEdit::textChanged, this, &MainWindow::filterProfiles);
@@ -173,9 +176,9 @@ void MainWindow::createNewConfig()
 	editFile(result.value());
 }
 
-void MainWindow::applyPreamp()
+void MainWindow::applyPreamp(double gain, bool enabled)
 {
-	_config.setPreampGain(preampSpin->value(), preampCheck->isChecked());
+	_config.setPreampGain(gain, enabled);
 	saveConfig();
 }
 
@@ -328,6 +331,7 @@ bool MainWindow::loadConfig()
 	}
 
 	const auto preamp = _config.preamp();
+	preampSpin->setRange(std::min(preamp.gain, -30.0), std::max(preamp.gain, 30.0)); // The file can have any value
 	preampSpin->setValue(preamp.gain);
 	preampSpin->setEnabled(preamp.enabled);
 	preampCheck->setChecked(preamp.enabled);

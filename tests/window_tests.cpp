@@ -296,6 +296,28 @@ TEST_CASE("Changing the global preamp saves once", "[window]")
 	CHECK(messageBoxes.takeMessages().isEmpty());
 }
 
+TEST_CASE("Turning the global preamp off and on keeps its exact value", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", "Preamp: -35.1260 dB\r\n");
+	MainWindow window{ folder.path() };
+	CHECK(preampSpinBox(window).value() == Approx(-35.13));
+
+	preampCheckBox(window).click();
+	CHECK(folder.read("config.txt") == "#Preamp: -35.1260 dB\r\n");
+	preampCheckBox(window).click();
+	CHECK(folder.read("config.txt") == "Preamp: -35.1260 dB\r\n");
+
+	preampSpinBox(window).stepUp();
+	CHECK(folder.read("config.txt") == "Preamp: -34.63 dB\r\n");
+
+	// The next loaded value sets its own limits
+	folder.write("config.txt", "Preamp: 1 dB\r\n");
+	clickPushButton(window, "Reload from disk");
+	preampSpinBox(window).setValue(-35.0);
+	CHECK(folder.read("config.txt") == "Preamp: -30 dB\r\n");
+}
+
 TEST_CASE("After an external change to config.txt the main window reloads it", "[window]")
 {
 	const ConfigFolder folder;

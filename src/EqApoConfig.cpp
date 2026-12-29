@@ -117,32 +117,32 @@ std::expected<QString, QString> EqApoConfig::createNewProfile(const QString& nam
 	if (!fileName.endsWith(".txt", Qt::CaseInsensitive))
 		fileName += ".txt";
 
-	QString filePath = configFolder() + "/" + fileName;
+	const QString filePath = configFolder() + "/" + fileName;
+	const QString configFilePath = configFolder() + "/config.txt";
+	auto contents = readConfigFile(configFilePath);
+	if (!contents)
+		return std::unexpected(contents.error());
 
-	{
-		QFile file(filePath);
-		if (!file.exists())
-		{
-			if (!file.open(QIODevice::WriteOnly))
-				return std::unexpected("Failed to create file: " + file.errorString());
-		}
-	}
+	QFile file(filePath);
+	const bool fileExisted = file.exists();
+	if (!fileExisted && !file.open(QIODevice::WriteOnly))
+		return std::unexpected("Failed to create file: " + file.errorString());
+	file.close();
 
 	const bool includeExists = std::find_if(_profiles.begin(), _profiles.end(), [&](const EqProfile& item) -> bool { return item.name.compare(fileName, Qt::CaseInsensitive) == 0; }) != _profiles.end();
 	if (includeExists)
 		return filePath; // Success and do nothing
 
 	// Append the new config to config.txt as a commented Include so it appears in the UI
-	const QString configFilePath = configFolder() + "/config.txt";
-	auto contents = readConfigFile(configFilePath);
-	if (!contents)
-		return std::unexpected(contents.error());
-
 	if (!contents->isEmpty() && !contents->endsWith('\n'))
 		*contents += "\r\n";
 	*contents += "#Include: " + fileName.toUtf8() + "\r\n";
 	if (const auto result = saveConfigFile(configFilePath, *contents); !result)
+	{
+		if (!fileExisted)
+			file.remove();
 		return std::unexpected(result.error());
+	}
 
 	return filePath; // success
 }

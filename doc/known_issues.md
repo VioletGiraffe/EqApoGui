@@ -22,10 +22,6 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - The response curve uses the sample rate of the default output device, even if E-APO runs on another device with a different rate. (`ProfileEditorWindow`)
 - Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)
 
-**Minor**
-- "Create new EQ" leaves an empty profile file behind if `config.txt` disappears at that moment. (`EqApoConfig::createNewProfile`)
-- Ticking or unticking the global preamp limits it to +-30 dB and rounds it to two decimals. (`MainWindow`)
-
 **Spectrum**
 - The display freezes when playback stops: Windows delivers no data then, and the last samples are analyzed again and again.
 - Audio may be lost, not confirmed: the capture buffer holds 22 ms on the tested device, and it is read every 33 ms.

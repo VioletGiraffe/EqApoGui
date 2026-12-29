@@ -362,9 +362,24 @@ TEST_CASE("Creating a profile", "[config]")
 		CHECK(folder.read("a.txt") == "Preamp: -1 dB\r\n");
 	}
 
+	SECTION("If config.txt can't be saved, only a profile file that was there before is kept")
+	{
+		folder.write("config.txt", "Preamp: -5 dB\r\n");
+		folder.write("old.txt", "");
+		load(config);
+
+		const FileHandle openFile = openWithoutDeleteSharing(folder.filePath("config.txt"));
+		CHECK_FALSE(config.createNewProfile("new"));
+		CHECK_FALSE(config.createNewProfile("old"));
+		CHECK_FALSE(QFile::exists(folder.filePath("new.txt")));
+		CHECK(QFile::exists(folder.filePath("old.txt")));
+		CHECK(folder.read("config.txt") == "Preamp: -5 dB\r\n");
+	}
+
 	SECTION("Without config.txt, it fails and doesn't create the file")
 	{
 		CHECK_FALSE(config.createNewProfile("a"));
 		CHECK_FALSE(QFile::exists(folder.filePath("config.txt")));
+		CHECK_FALSE(QFile::exists(folder.filePath("a.txt")));
 	}
 }
