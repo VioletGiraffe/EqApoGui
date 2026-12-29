@@ -52,7 +52,7 @@ There are two kinds of files, with separate code for each:
 
 ## Spectrum
 
-A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer` and draws the line that the analyzer returns. The window is temporary, see `backlog.md`.
+A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer` and draws the line that the analyzer returns. The line rises at once and falls at a constant speed. The fall speed and the smoothing are saved with `QSettings`. The window is temporary, see `backlog.md`.
 
 `SpectrumAnalyzer` runs three FFTs of different lengths over the most recent audio, each for one part of the frequency axis:
 
@@ -72,6 +72,7 @@ A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads cap
 ## Tests
 
 `tests/` is a separate program with all the app's code except `main.cpp`; both projects get the file list from `src/src.pri`. It uses Catch2, which comes with the `cpp-template-utils` submodule.
+- `QSettings` writes to a temporary folder instead of the registry.
 - Every test works in its own temporary folder. `EqApoConfig` and `MainWindow` have no default for the config folder, so that a test can't use the real one by accident: only `main.cpp` names it.
 - `tests/fixtures/eapo_responses.txt` holds made-up profiles and the responses that E-APO's own code computed for them. E-APO's code itself can't be in the repository because of its license.
 - The window tests use Qt's offscreen platform, so nothing appears on the screen, and close the message boxes themselves. They must not use "Create new EQ", "Edit config.txt", "Open in Notepad" or "Open config folder", which start other programs.

@@ -1,7 +1,12 @@
 #include "SpectrumWidget.h"
 
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QPainter>
+#include <QSettings>
+#include <QSlider>
 #include <QTimer>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <array>
@@ -13,13 +18,56 @@ inline constexpr double MaxFreq = SpectrumAnalyzer::MaxFrequency;
 inline constexpr double MinDb = -90.0;
 inline constexpr double MaxDb = 0.0;
 inline constexpr int UpdateIntervalMs = 33;
-inline constexpr double DecayDbPerSecond = 40.0;
-inline constexpr double SmoothingOctaves = 1.0 / 24.0;
+
+inline constexpr int DefaultFallSpeed = 40; // dB per second
+inline constexpr int DefaultSmoothing = 24;
+inline constexpr std::array SmoothingWidths{ 48, 24, 12, 6, 3 }; // 24: 1/24 octave
+
+inline constexpr auto FallSpeedKey = "spectrum/fallSpeed";
+inline constexpr auto SmoothingKey = "spectrum/smoothing"; // One of SmoothingWidths
 
 SpectrumWidget::SpectrumWidget(QWidget* parent) : QWidget(parent)
 {
 	setWindowTitle("Audio Spectrum (WIP)");
 	resize(900, 400);
+
+	_controls = new QWidget(this);
+	_controls->setAutoFillBackground(true);
+	auto* controlsLayout = new QHBoxLayout(_controls);
+
+	// valueText: returns the text shown beside the slider for a value
+	const auto addSlider = [&](const QString& title, int min, int max, int value, const auto& valueText) {
+		auto* slider = new QSlider(Qt::Horizontal, _controls);
+		slider->setRange(min, max);
+		slider->setValue(value);
+
+		auto* valueLabel = new QLabel(valueText(slider->value()), _controls);
+		valueLabel->setMinimumWidth(valueLabel->fontMetrics().horizontalAdvance("1/24 octave "));
+		connect(slider, &QSlider::valueChanged, valueLabel, [valueLabel, valueText](int newValue) { valueLabel->setText(valueText(newValue)); });
+
+		controlsLayout->addWidget(new QLabel(title, _controls));
+		controlsLayout->addWidget(slider);
+		controlsLayout->addWidget(valueLabel);
+		return slider;
+	};
+
+	const QSettings settings;
+	_fallSpeedSlider = addSlider("Fall speed:", 10, 200, settings.value(FallSpeedKey, DefaultFallSpeed).toInt(),
+		[](int value) { return QString("%1 dB/s").arg(value); });
+	connect(_fallSpeedSlider, &QSlider::valueChanged, this, [](int value) { QSettings{}.setValue(FallSpeedKey, value); });
+
+	auto smoothing = std::ranges::find(SmoothingWidths, settings.value(SmoothingKey, DefaultSmoothing).toInt());
+	if (smoothing == SmoothingWidths.end())
+		smoothing = std::ranges::find(SmoothingWidths, DefaultSmoothing);
+	_smoothingSlider = addSlider("Smoothing:", 0, static_cast<int>(SmoothingWidths.size()) - 1, static_cast<int>(smoothing - SmoothingWidths.begin()),
+		[](int index) { return QString("1/%1 octave").arg(SmoothingWidths[index]); });
+	_smoothingSlider->setPageStep(1);
+	connect(_smoothingSlider, &QSlider::valueChanged, this, [](int index) { QSettings{}.setValue(SmoothingKey, SmoothingWidths[index]); });
+
+	auto* layout = new QVBoxLayout(this);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->addWidget(_controls);
+	layout->addStretch();
 
 	QTimer* timer = new QTimer(this);
 	connect(timer, &QTimer::timeout, this, &SpectrumWidget::updateSpectrum);
@@ -44,10 +92,12 @@ void SpectrumWidget::updateSpectrum()
 
 	_analyzer->pushSamples(_chunk);
 
-	const std::vector<double>& spectrumDb = _analyzer->computeSpectrumDb(SmoothingOctaves);
+	const std::vector<double>& spectrumDb = _analyzer->computeSpectrumDb(1.0 / SmoothingWidths[_smoothingSlider->value()]);
 
 	// Instant attack, constant-rate decay
-	const double decay = DecayDbPerSecond * UpdateIntervalMs * 1e-3;
+	const auto now = std::chrono::steady_clock::now();
+	const double decay = _fallSpeedSlider->value() * std::chrono::duration<double>(now - _lastUpdateTime).count();
+	_lastUpdateTime = now;
 	for (size_t i = 0; i < _displayDb.size(); ++i)
 		_displayDb[i] = std::max(spectrumDb[i], _displayDb[i] - decay);
 
@@ -57,17 +107,19 @@ void SpectrumWidget::updateSpectrum()
 void SpectrumWidget::paintEvent(QPaintEvent* /*event*/)
 {
 	QPainter p(this);
-	p.fillRect(rect(), QColor(20, 20, 30));
+	const QRect plotArea = rect().adjusted(0, _controls->height(), 0, 0);
+	p.fillRect(plotArea, QColor(20, 20, 30));
 
 	if (!_errorText.isEmpty())
 	{
 		p.setPen(Qt::white);
-		p.drawText(rect(), Qt::AlignCenter, _errorText);
+		p.drawText(plotArea, Qt::AlignCenter, _errorText);
 		return;
 	}
 
-	const double w = width();
-	const double h = height();
+	p.translate(plotArea.topLeft());
+	const double w = plotArea.width();
+	const double h = plotArea.height();
 	const double logMin = std::log10(MinFreq);
 	const double logMax = std::log10(MaxFreq);
 

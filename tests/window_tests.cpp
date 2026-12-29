@@ -2,6 +2,7 @@
 
 #include "MainWindow.h"
 #include "ProfileEditorWindow.h"
+#include "spectrum/SpectrumWidget.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -16,6 +17,8 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QSettings>
+#include <QSlider>
 #include <QStringList>
 #include <QTest>
 #include <QWidget>
@@ -566,4 +569,30 @@ TEST_CASE("Saving in the profile editor", "[window]")
 		CHECK(messageBoxes.takeMessages() == QStringList{ "Profile saved successfully!" });
 		CHECK(folder.read("profile.txt") == editedProfile);
 	}
+}
+
+TEST_CASE("The spectrum window remembers its settings", "[window]")
+{
+	// Values of the fall speed and the smoothing slider
+	const auto sliderValues = [](const SpectrumWidget& window) {
+		std::vector<int> values;
+		for (const QSlider* slider : window.findChildren<QSlider*>())
+			values.push_back(slider->value());
+		return values;
+	};
+
+	QSettings{}.clear();
+	{
+		const SpectrumWidget window;
+		CHECK(sliderValues(window) == std::vector{ 40, 1 });
+
+		window.findChildren<QSlider*>()[0]->setValue(120);
+		window.findChildren<QSlider*>()[1]->setValue(3);
+	}
+	CHECK(sliderValues(SpectrumWidget{}) == std::vector{ 120, 3 });
+
+	// Values that the window can't have set
+	QSettings{}.setValue("spectrum/fallSpeed", 5000);
+	QSettings{}.setValue("spectrum/smoothing", 7);
+	CHECK(sliderValues(SpectrumWidget{}) == std::vector{ 200, 1 });
 }
