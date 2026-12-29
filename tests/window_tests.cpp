@@ -2,9 +2,9 @@
 
 #include "MainWindow.h"
 #include "ProfileEditorWindow.h"
-#include "TextEditorWindow.h"
 #include "spectrum/SpectrumControls.h"
 
+#include "texteditorwindow.h"
 #include "textfileeditor.h"
 #include "textfileformat.h"
 #include "widgets/widgetutils.h"
@@ -13,7 +13,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QDialog>
+#include <QDir>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QEvent>
@@ -223,6 +225,11 @@ const QByteArray ProfileContents =
 [[nodiscard]] std::vector<TextEditorWindow*> textEditors()
 {
 	return WidgetUtils::findTopLevelWindows<TextEditorWindow>();
+}
+
+TextEditorWindow* openTextEditor(const QString& filePath)
+{
+	return TextEditorWindow::openFile(filePath, nullptr, { .settingsRootKey = "textEditor" });
 }
 
 // Deletes the text editors at the end of a test: they have no parent, and closing one with unsaved changes would open a dialog
@@ -781,7 +788,7 @@ TEST_CASE("Saving config.txt in the text editor reloads the main window", "[wind
 	clickPushButton(window, "Edit config.txt");
 	REQUIRE(textEditors().size() == 1); // The second click found the open one
 	TextEditorWindow& editor = *textEditors()[0];
-	CHECK(editor.windowTitle().startsWith("config.txt"));
+	CHECK(editor.windowTitle() == "config.txt[*] [" + QDir::toNativeSeparators(folder.path()) + "]");
 
 	editor.findChild<QPlainTextEdit*>()->appendPlainText("Include: d.txt");
 	CHECK(editor.isWindowModified());
@@ -808,16 +815,17 @@ TEST_CASE("The text editor keeps the ANSI encoding of a file", "[window]")
 	}
 
 	const ConfigFolder folder;
-	folder.write("ansi.txt", ansiText);
+	folder.write("config.txt", ansiText);
 	MessageBoxCloser messageBoxes;
 	const TextEditorCloser editorCloser;
-	REQUIRE(TextEditorWindow::openFile(folder.filePath("ansi.txt"), nullptr));
+	const MainWindow window{ folder.path() };
+	clickPushButton(window, "Edit config.txt");
 	TextEditorWindow& editor = *textEditors().at(0);
 	CHECK(editor.findChild<QPlainTextEdit*>()->toPlainText() == QString::fromLocal8Bit("# \xE4\xF6\nPreamp: -3 dB\n"));
 
 	editor.findChild<QPlainTextEdit*>()->insertPlainText("# ");
 	saveInTextEditor(editor);
-	CHECK(folder.read("ansi.txt") == "# " + ansiText);
+	CHECK(folder.read("config.txt") == "# " + ansiText);
 	CHECK(messageBoxes.takeMessages().isEmpty());
 
 	// A character that the encoding lacks is reported, not replaced
@@ -825,7 +833,7 @@ TEST_CASE("The text editor keeps the ANSI encoding of a file", "[window]")
 	saveInTextEditor(editor);
 	CHECK(messageBoxes.takeMessages().size() == 1);
 	CHECK(editor.isWindowModified());
-	CHECK(folder.read("ansi.txt") == "# " + ansiText);
+	CHECK(folder.read("config.txt") == "# " + ansiText);
 	CHECK_FALSE(encodeTextFile("日", { .encoding = "Locale" })); // Another name for the ANSI encoding, with a converter of its own
 }
 
@@ -835,12 +843,11 @@ TEST_CASE("The text editor saves a file that another program blocks for a moment
 	folder.write("profile.txt", ProfileContents);
 	MessageBoxCloser messageBoxes;
 	const TextEditorCloser editorCloser;
-	const TextFileEditor* fileEditor = TextEditorWindow::openFile(folder.filePath("profile.txt"), nullptr);
-	REQUIRE(fileEditor);
-	int savedCount = 0;
-	QObject::connect(fileEditor, &TextFileEditor::saved, [&] { ++savedCount; });
-
+	REQUIRE(openTextEditor(folder.filePath("profile.txt")));
 	TextEditorWindow& editor = *textEditors().at(0);
+	int savedCount = 0;
+	QObject::connect(&editor.editor(), &TextFileEditor::saved, [&] { ++savedCount; });
+
 	editor.findChild<QPlainTextEdit*>()->insertPlainText("# Edited\n");
 	{
 		FileHandle openFile = openWithoutDeleteSharing(folder.filePath("profile.txt"));
@@ -861,7 +868,7 @@ TEST_CASE("Closing the text editor with unsaved changes", "[window]")
 	folder.write("profile.txt", ProfileContents);
 	MessageBoxCloser messageBoxes;
 	const TextEditorCloser editorCloser;
-	REQUIRE(TextEditorWindow::openFile(folder.filePath("profile.txt"), nullptr));
+	REQUIRE(openTextEditor(folder.filePath("profile.txt")));
 	textEditors().at(0)->findChild<QPlainTextEdit*>()->insertPlainText("# Edited\n");
 
 	const auto closeAndAnswer = [&messageBoxes](const QString& buttonText) {
@@ -881,10 +888,45 @@ TEST_CASE("Closing the text editor with unsaved changes", "[window]")
 		CHECK(folder.read("profile.txt") == ProfileContents);
 	}
 
+	SECTION("A closed window that is not deleted yet doesn't ask again, and is not reused")
+	{
+		TextEditorWindow* closedWindow = textEditors().at(0);
+		messageBoxes.answer = "&Discard";
+		closedWindow->close();
+		QCloseEvent secondClose;
+		QApplication::sendEvent(closedWindow, &secondClose);
+		CHECK(secondClose.isAccepted());
+		CHECK(openTextEditor(folder.filePath("profile.txt")) != closedWindow);
+		CHECK(messageBoxes.takeMessages().size() == 1);
+		CHECK(textEditors().size() == 1);
+	}
+
 	SECTION("Save")
 	{
 		closeAndAnswer("&Save");
 		CHECK(textEditors().empty());
 		CHECK(folder.read("profile.txt") == "# Edited\r\n" + ProfileContents);
 	}
+}
+
+TEST_CASE("The host prepares every new text editor window once", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("a.txt", "");
+	folder.write("b.txt", "");
+	const TextEditorCloser editorCloser;
+
+	QStringList pathsAtInitialization;
+	const TextEditorWindow::Options options{ .settingsRootKey = "textEditor",
+		.initialize = [&](const TextEditorWindow& newWindow) { pathsAtInitialization << newWindow.editor().filePath(); } };
+	const TextEditorWindow* window = TextEditorWindow::openFile(folder.filePath("a.txt"), nullptr, options);
+	REQUIRE(window);
+	CHECK(TextEditorWindow::openFile(folder.filePath("A.TXT"), nullptr, options) == window);
+	CHECK(TextEditorWindow::openFile(folder.filePath("b.txt"), nullptr, options) != window);
+	CHECK(pathsAtInitialization == QStringList{ "", "" }); // Twice, and before the file is opened
+
+	// A file that doesn't exist yet, in two spellings
+	const TextEditorWindow* newFileWindow = TextEditorWindow::openFile(folder.filePath("new.txt"), nullptr, options);
+	REQUIRE(newFileWindow);
+	CHECK(TextEditorWindow::openFile(folder.filePath("./NEW.txt"), nullptr, options) == newFileWindow);
 }

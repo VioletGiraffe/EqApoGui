@@ -13,11 +13,10 @@ There are two kinds of files, with separate code for each:
 | `MainWindow` | Main window: profile list, search, global preamp. Every change is saved immediately. |
 | `EqApoConfig` | Model of `config.txt`: load, edit, save, add a profile. |
 | `ProfileEditorWindow` | Editor of one profile. Saves only on request. |
-| `TextEditorWindow` | Window around the text editor of `code-editor`, for `config.txt` and the profiles. |
 | `ProfileParser` | Profile text to filter objects and back. Also parses the `Preamp:` line for `EqApoConfig`. |
 | `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
 | `FrequencyResponseWidget` | Draws that response for a profile, and the spectrum behind it. |
-| `ConfigFile` | Reading, hashing and saving a file and commenting out a line, used for both kinds. |
+| `ConfigFile` | Reading, hashing and saving a file, commenting out a line, and finding out the encoding for the text editor, used for both kinds. |
 | `OutputDevice` | Access to the output devices of Windows: the default one, and the sample rate of the one that a `Device:` line selects. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. |
 | `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
@@ -29,7 +28,7 @@ Everything runs on the UI thread.
 Libraries:
 - `3rdparty/kissfft`: FFT.
 - `qtutils` (submodule): saving and restoring window sizes and layouts.
-- `code-editor` (submodule): text editor widget. It contains KDE's syntax-highlighting library.
+- `code-editor` (submodule): text editor window for `config.txt` and the profiles. It contains KDE's syntax-highlighting library.
 - `cpputils` and `cpp-template-utils` (submodules): needed by the other two. The tests also use Catch2 from the second one.
 
 ## `config.txt`

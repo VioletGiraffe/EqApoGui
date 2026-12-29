@@ -1,9 +1,13 @@
 #include "ConfigFile.h"
 
+#include "textfileformat.h"
+
 #include <QCryptographicHash>
 #include <QFile>
 #include <QSaveFile>
 #include <QThread>
+
+#include <Windows.h>
 
 std::expected<QByteArray, QString> readConfigFile(const QString& filePath)
 {
@@ -21,6 +25,21 @@ std::expected<QByteArray, QString> readConfigFile(const QString& filePath)
 		return std::unexpected("Error while reading " + filePath + ": " + file.errorString());
 
 	return contents;
+}
+
+QString encodingForTextEditor(const QString& filePath)
+{
+	const auto contents = readConfigFile(filePath);
+	if (!contents || decodeTextFile(*contents))
+		return {};
+
+	// Both are the ANSI encoding. The editor shows the name to the user, so the generic one is only for a Qt that can't convert the other.
+	for (const QString& encoding : { "Windows-" + QString::number(::GetACP()), QString{ "Locale" } })
+	{
+		if (decodeTextFile(*contents, encoding))
+			return encoding;
+	}
+	return {};
 }
 
 QByteArray configFileHash(const QByteArray& contents)

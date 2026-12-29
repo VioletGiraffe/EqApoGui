@@ -15,7 +15,7 @@ class QLineEdit;
 class QRadioButton;
 class QScrollArea;
 class QWidget;
-class TextFileEditor;
+class TextEditorWindow;
 
 class MainWindow final : public QMainWindow {
 public:
@@ -29,7 +29,7 @@ private:
 	void saveConfig();
 	bool loadConfig(); // Reports a failure to the user
 	void editConfigTxt();
-	TextFileEditor* editFile(const QString& fileName); // Returns null if the file can't be opened
+	TextEditorWindow* editFile(const QString& fileName); // Returns null if the file can't be opened
 	void filterProfiles(const QString& searchText);
 	void focusSearch();
 

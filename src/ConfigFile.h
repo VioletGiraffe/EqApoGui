@@ -8,6 +8,10 @@
 // Reads a whole file in the E-APO config folder.
 [[nodiscard]] std::expected<QByteArray, QString> readConfigFile(const QString& filePath);
 
+// The encoding to open the file with in the text editor. Like E-APO, treats text that isn't valid UTF-8 as ANSI. E-APO decides that for each line,
+// this function for the whole file. Empty if the editor can find out the encoding by itself, or has to ask the user.
+[[nodiscard]] QString encodingForTextEditor(const QString& filePath);
+
 // For detecting that a file was changed outside the app since it was read
 [[nodiscard]] QByteArray configFileHash(const QByteArray& contents);
 

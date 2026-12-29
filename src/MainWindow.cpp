@@ -1,8 +1,9 @@
 #include "MainWindow.h"
+#include "ConfigFile.h"
 #include "ProfileEditorWindow.h"
-#include "TextEditorWindow.h"
 #include "version.h"
 
+#include "texteditorwindow.h"
 #include "textfileeditor.h"
 
 #include <QAction>
@@ -340,14 +341,14 @@ bool MainWindow::loadConfig()
 void MainWindow::editConfigTxt()
 {
 	// Without the reload, the next change made here would be discarded, because the file doesn't match the loaded state
-	if (const auto* editor = editFile("config.txt"))
-		connect(editor, &TextFileEditor::saved, this, &MainWindow::loadConfig, Qt::UniqueConnection); // The editor may have been open already
+	if (const auto* window = editFile("config.txt"))
+		connect(&window->editor(), &TextFileEditor::saved, this, &MainWindow::loadConfig, Qt::UniqueConnection); // The editor may have been open already
 }
 
-TextFileEditor* MainWindow::editFile(const QString& fileName)
+TextEditorWindow* MainWindow::editFile(const QString& fileName)
 {
-	// An Include path can be absolute
-	return TextEditorWindow::openFile(QDir{ _config.configFolder() }.filePath(fileName), this);
+	const QString filePath = QDir{ _config.configFolder() }.filePath(fileName); // An Include path can be absolute
+	return TextEditorWindow::openFile(filePath, this, { .settingsRootKey = "textEditor", .encoding = encodingForTextEditor(filePath) });
 }
 
 void MainWindow::filterProfiles(const QString& searchText)
