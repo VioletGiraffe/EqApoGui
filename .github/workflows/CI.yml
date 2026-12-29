@@ -91,6 +91,28 @@ jobs:
           Sort-Object { $_.Value.code } -Descending |
           ForEach-Object { "{0,6}  {1}" -f $_.Value.code, $_.Name }
 
+    - name: Binary size - app
+      shell: pwsh
+      run: |
+        # Per-PE-section on-disk sizes from the "size of raw data" field of each SECTION HEADER.
+        # dumpbin is on PATH via the earlier MSVC environment step.
+        function Get-PeSectionSizes([string] $path) {
+          $name = $null
+          $sections = @()
+          foreach ($line in (dumpbin /headers $path)) {
+            if     ($line -match '^\s+(\S+) name$')                                 { $name = $Matches[1] }
+            elseif ($line -match '^\s+([0-9A-Fa-f]+) size of raw data$' -and $name) {
+              $sections += [pscustomobject]@{ Name = $name; KB = [math]::Round([Convert]::ToInt64($Matches[1], 16) / 1KB, 2) }
+              $name = $null
+            }
+          }
+          $sections | Sort-Object KB -Descending
+        }
+
+        $binary = Get-Item 'release\EqApoGui.exe'
+        "{0:N2} KB  {1}" -f ($binary.Length / 1KB), $binary.Name
+        Get-PeSectionSizes $binary.FullName | Format-Table Name, KB -AutoSize
+
     - name: Upload installer artifact
       uses: actions/upload-artifact@v4
       with:
