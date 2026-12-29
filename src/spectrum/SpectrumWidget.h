@@ -5,6 +5,7 @@
 
 #include <QWidget>
 
+#include <optional>
 #include <vector>
 
 // Temporary top-level window for experimenting with real-time audio spectrum visualization
@@ -20,8 +21,8 @@ private:
 
 private:
 	WasapiLoopbackCapture _capture;
-	SpectrumAnalyzer _analyzer;
+	std::optional<SpectrumAnalyzer> _analyzer; // Created for the format of the first audio, and again when the format changes
 	std::vector<float> _chunk;      // reused capture poll buffer
-	std::vector<float> _displayDb;  // per-bin display values, decay-smoothed
+	std::vector<double> _displayDb; // one value per frequency of the analyzer, decay-smoothed
 	QString _errorText;             // non-empty = capture failed, widget shows the message instead
 };

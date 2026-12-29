@@ -21,6 +21,7 @@ SOURCES += \
 	config_tests.cpp \
 	main.cpp \
 	profile_tests.cpp \
+	spectrum_tests.cpp \
 	window_tests.cpp
 
 HEADERS += \

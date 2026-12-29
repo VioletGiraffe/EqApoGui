@@ -14,7 +14,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **`Stage:` and `If:` lines in `config.txt` don't start a section.** Profiles separated only by them share one choice.
 - **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
 - **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.
-- **`SpectrumAnalyzer` and `SpectrumWidget` are not reviewed**, because they are a prototype.
+- **`SpectrumWidget` is not reviewed**, because it is temporary.
 
 ## Open
 

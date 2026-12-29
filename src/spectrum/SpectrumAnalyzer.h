@@ -1,65 +1,73 @@
 #pragma once
 
-#include "kiss_fftr.h"
+#include "kiss_fft.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
 #include <vector>
 
-// Streaming spectrum analyzer: samples are pushed continuously into a ring buffer,
-// the spectrum is recomputed on demand from the most recent fftSize samples.
-class SpectrumAnalyzer {
+// Spectrum of the most recent audio as a line over a logarithmic frequency axis.
+// Low frequencies are analyzed over a longer time than high ones: that separates bass notes and still follows fast treble.
+// Every point is the energy within a fraction of an octave around it, so tones and noise have the same level whatever the FFT size.
+// Channels are combined by energy, so sound with opposite phase in two channels does not cancel.
+class SpectrumAnalyzer final {
 public:
-	SpectrumAnalyzer(int fftSize = 16384, int sampleRate = 48000);
-	~SpectrumAnalyzer();
+	SpectrumAnalyzer(uint32_t sampleRate, uint32_t channelCount);
 
-	SpectrumAnalyzer(const SpectrumAnalyzer&) = delete;
-	SpectrumAnalyzer& operator=(const SpectrumAnalyzer&) = delete;
+	// Interleaved samples, a whole number of frames
+	void pushSamples(std::span<const float> samples);
 
-	// Stream interleaved samples in; mixed to mono internally
-	void PushSamples(const float* samples, int numSamples, int channels);
+	// One level in dB for each of frequencies(). A full-scale sine in both stereo channels reads 0, silence reads MinLevelDb.
+	// smoothingOctaves: the width of the frequency range that is added up around each point.
+	const std::vector<double>& computeSpectrumDb(double smoothingOctaves);
 
-	// Recompute from the most recent fftSize samples.
-	// Returns amplitude spectrum in dBFS (a full-scale sine reads ~0), array of size (fftSize/2 + 1)
-	const std::vector<float>& ComputeSpectrumDb();
+	// Ascending, evenly spaced on a logarithmic axis. Ends below 20 kHz if the sample rate is too low for it.
+	[[nodiscard]] const std::vector<double>& frequencies() const { return _frequencies; }
 
-	[[nodiscard]] const std::vector<float>& GetSpectrumDb() const { return m_spectrumDb; }
+	[[nodiscard]] uint32_t sampleRate() const { return _sampleRate; }
+	[[nodiscard]] uint32_t channelCount() const { return _channelCount; }
 
-	// Center frequency of a given bin
-	[[nodiscard]] float GetFrequency(int bin) const;
-	[[nodiscard]] int GetBinCount() const;
+	static constexpr double MinFrequency = 15.0;
+	static constexpr double MaxFrequency = 20000.0;
+	static constexpr double MinLevelDb = -150.0;
 
-	void SetFftSize(int fftSize);
-	[[nodiscard]] int GetFftSize() const;
-	void SetSampleRate(int sampleRate);
-	[[nodiscard]] int GetSampleRate() const;
-
-	// Smallest power of two giving <= ~3 Hz per bin, so higher sample rates use larger FFTs
-	// (16384 at 44.1/48 kHz = ~340 ms window, 32768 at 88.2/96 kHz)
-	[[nodiscard]] static int ChooseFftSize(int sampleRate);
-
-	enum WindowType {
-		WINDOW_NONE,
-		WINDOW_HANN,
-		WINDOW_HAMMING,
-		WINDOW_BLACKMAN
+private:
+	struct FftDeleter {
+		void operator()(kiss_fft_cfg config) const { kiss_fft_free(config); }
 	};
-	void SetWindowType(WindowType type);
+
+	// One FFT size, used for one part of the frequency axis
+	struct Band {
+		size_t fftSize = 0;
+		double maxFrequency = 0.0; // The middle of the crossfade to the next band
+		std::unique_ptr<kiss_fft_state, FftDeleter> fft;
+		std::vector<float> window; // Scaled so that the energy of a full-scale sine adds up to 1
+		std::vector<double> energyBelow; // Element i: the energy in all bins below i
+	};
+
+	// How much of the point comes from bands[bandIndex + 1], the rest comes from bands[bandIndex]
+	struct BandMix {
+		size_t bandIndex = 0;
+		double nextBandWeight = 0.0;
+	};
+
+	void analyzeBand(Band& band, double maxFrequency);
+	[[nodiscard]] double energyBetween(const Band& band, double lowFrequency, double highFrequency) const;
 
 private:
-	void InitializeFFT();
-	void CleanupFFT();
-	void GenerateWindow();
+	const uint32_t _sampleRate;
+	const uint32_t _channelCount;
 
-private:
-	int m_fftSize = 0;
-	int m_sampleRate = 0;
-	WindowType m_windowType = WINDOW_BLACKMAN;
+	std::vector<Band> _bands; // From the lowest frequencies and the longest FFT to the highest and the shortest
+	std::vector<double> _frequencies;
+	std::vector<BandMix> _bandMixes; // One per frequency
+	std::vector<double> _spectrumDb;
 
-	kiss_fftr_cfg m_fftConfig = nullptr;
-	std::vector<float> m_ringBuffer;  // the most recent m_fftSize mono samples; m_ringWriteIndex points at the oldest
-	size_t m_ringWriteIndex = 0;
-	std::vector<float> m_window;
-	float m_windowSum = 0.0f;
-	std::vector<float> m_fftInput;
-	std::vector<kiss_fft_cpx> m_fftOutput;
-	std::vector<float> m_spectrumDb;
+	std::vector<float> _ringBuffer; // Interleaved, as many frames as the longest FFT needs
+	size_t _ringWriteFrame = 0; // The oldest frame, overwritten next
+
+	std::vector<kiss_fft_cpx> _fftInput;
+	std::vector<kiss_fft_cpx> _fftOutput;
 };

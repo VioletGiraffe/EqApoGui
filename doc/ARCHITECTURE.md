@@ -18,7 +18,8 @@ There are two kinds of files, with separate code for each:
 | `FrequencyResponseWidget` | Draws that response for a profile. |
 | `ConfigFile` | Reading, hashing and saving a file and commenting out a line, used for both kinds. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. Also reports that device's sample rate. |
-| `spectrum/SpectrumAnalyzer`, `spectrum/SpectrumWidget` | Prototype of a real-time spectrum, see below. |
+| `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
+| `spectrum/SpectrumWidget` | Temporary window that draws it. |
 
 `3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.
 
@@ -48,11 +49,23 @@ There are two kinds of files, with separate code for each:
 
 `saveConfigFile()` writes a temporary file beside the target and renames it, so a failed save leaves the old file as it was. It retries for a moment, because a file can't be replaced while another program has it open.
 
-## Spectrum (prototype)
+## Spectrum
 
-A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer`, which runs one FFT over the most recent samples and returns dBFS.
+A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads captured audio on a timer into the ring buffer of `SpectrumAnalyzer` and draws the line that the analyzer returns. The window is temporary, see `backlog.md`.
 
-`SpectrumWidget` is temporary, and `SpectrumAnalyzer` is to be redesigned, see `backlog.md`.
+`SpectrumAnalyzer` runs three FFTs of different lengths over the most recent audio, each for one part of the frequency axis:
+
+| Part | Window at 48 kHz | Bin spacing |
+|---|---|---|
+| 15-375 Hz | 683 ms | 1.5 Hz |
+| 375-1500 Hz | 171 ms | 5.9 Hz |
+| 1.5-20 kHz | 43 ms | 23 Hz |
+
+- **Why several:** on a logarithmic axis, one FFT is too coarse in the bass and needlessly fine in the treble, and its window is a compromise: long enough to separate bass notes, but too long to follow fast treble. The window length alone sets both properties. A higher sample rate improves neither, so the FFT sizes grow with the sample rate.
+- **Points:** each point is the energy within a fraction of an octave around it. The level of a single FFT bin would show noise about 6 dB lower in a window 4 times longer. The points are closer together than the range they cover: otherwise a tone between two points reads up to 3 dB too low.
+- **Crossfade:** the windows cover different stretches of time, so they disagree while the sound changes. The parts fade into each other to avoid a false spike there.
+- **Channels** are combined by energy after the FFT, so sound with opposite phase in two channels doesn't cancel. One complex FFT analyzes two channels at once.
+- **Resolution:** two equal tones must be about 2.4 bins apart to show as two. Below about 100 Hz a tone is wider than the usual smoothing of 1/24 octave and reads too low.
 
 ## Tests
 

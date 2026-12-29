@@ -8,19 +8,18 @@
 #include <cmath>
 #include <cstdint>
 
-inline constexpr double MinFreq = 15.0;
-inline constexpr double MaxFreq = 20000.0;
+inline constexpr double MinFreq = SpectrumAnalyzer::MinFrequency;
+inline constexpr double MaxFreq = SpectrumAnalyzer::MaxFrequency;
 inline constexpr double MinDb = -90.0;
 inline constexpr double MaxDb = 0.0;
 inline constexpr int UpdateIntervalMs = 33;
-inline constexpr float DecayDbPerSecond = 40.0f;
+inline constexpr double DecayDbPerSecond = 40.0;
+inline constexpr double SmoothingOctaves = 1.0 / 24.0;
 
 SpectrumWidget::SpectrumWidget(QWidget* parent) : QWidget(parent)
 {
 	setWindowTitle("Audio Spectrum (WIP)");
 	resize(900, 400);
-
-	_displayDb.assign(_analyzer.GetBinCount(), (float)MinDb);
 
 	QTimer* timer = new QTimer(this);
 	connect(timer, &QTimer::timeout, this, &SpectrumWidget::updateSpectrum);
@@ -37,19 +36,18 @@ void SpectrumWidget::updateSpectrum()
 	}
 	_errorText.clear();
 
-	if (const int sampleRate = (int)_capture.sampleRate(); sampleRate != _analyzer.GetSampleRate())
+	if (!_analyzer || _analyzer->sampleRate() != _capture.sampleRate() || _analyzer->channelCount() != _capture.channelCount())
 	{
-		_analyzer.SetSampleRate(sampleRate);
-		_analyzer.SetFftSize(SpectrumAnalyzer::ChooseFftSize(sampleRate));
-		_displayDb.assign(_analyzer.GetBinCount(), (float)MinDb);
+		_analyzer.emplace(_capture.sampleRate(), _capture.channelCount());
+		_displayDb.assign(_analyzer->frequencies().size(), MinDb);
 	}
 
-	_analyzer.PushSamples(_chunk.data(), (int)_chunk.size(), (int)_capture.channelCount());
+	_analyzer->pushSamples(_chunk);
 
-	const std::vector<float>& spectrumDb = _analyzer.ComputeSpectrumDb();
+	const std::vector<double>& spectrumDb = _analyzer->computeSpectrumDb(SmoothingOctaves);
 
 	// Instant attack, constant-rate decay
-	const float decay = DecayDbPerSecond * UpdateIntervalMs * 1e-3f;
+	const double decay = DecayDbPerSecond * UpdateIntervalMs * 1e-3;
 	for (size_t i = 0; i < _displayDb.size(); ++i)
 		_displayDb[i] = std::max(spectrumDb[i], _displayDb[i] - decay);
 
@@ -95,30 +93,13 @@ void SpectrumWidget::paintEvent(QPaintEvent* /*event*/)
 		p.drawText(QPointF(x + 3.0, h - 4.0), label);
 	}
 
-	// Spectrum polyline, aggregated to the max (highest dB) per pixel column
 	std::vector<QPointF> points;
-	points.reserve((size_t)w + 1);
-	int prevX = -1;
-
-	for (int bin = 1, count = _analyzer.GetBinCount(); bin < count; ++bin) // bin 0 is DC
+	points.reserve(_displayDb.size());
+	for (size_t i = 0; i < _displayDb.size(); ++i)
 	{
-		const double freq = _analyzer.GetFrequency(bin);
-		if (freq < MinFreq)
-			continue;
-		if (freq > MaxFreq)
-			break;
-
-		const double x = (std::log10(freq) - logMin) / (logMax - logMin) * w;
-		const double db = std::clamp((double)_displayDb[bin], MinDb, MaxDb);
-		const double y = (1.0 - (db - MinDb) / (MaxDb - MinDb)) * h;
-
-		if (const int xi = (int)x; xi == prevX)
-			points.back().setY(std::min(points.back().y(), y)); // highest dB = smallest y
-		else
-		{
-			points.emplace_back(x, y);
-			prevX = xi;
-		}
+		const double x = (std::log10(_analyzer->frequencies()[i]) - logMin) / (logMax - logMin) * w;
+		const double y = (1.0 - (std::clamp(_displayDb[i], MinDb, MaxDb) - MinDb) / (MaxDb - MinDb)) * h;
+		points.emplace_back(x, y);
 	}
 
 	p.setRenderHint(QPainter::Antialiasing);
