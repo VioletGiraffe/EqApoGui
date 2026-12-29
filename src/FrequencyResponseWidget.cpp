@@ -58,6 +58,9 @@ void FrequencyResponseWidget::setFilters(const std::vector<FilterUniquePtr>& fil
 
 void FrequencyResponseWidget::setSampleRate(double sampleRate)
 {
+	if (sampleRate == _sampleRate)
+		return;
+
 	_sampleRate = sampleRate;
 	if (_frequencies.size() > 1) // before the first paint there is no response to recalculate yet
 		updateResponse();
