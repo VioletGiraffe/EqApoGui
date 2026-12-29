@@ -43,6 +43,7 @@ There are two kinds of files, with separate code for each:
   - `TextLine`: a line without an effect in E-APO, such as a comment, a title, an unused filter or a blank line.
 - Every `IFilter` keeps the line it was loaded from. Saving writes that line again unless a value was changed; turning it on or off only changes the `#` or `OFF`.
 - A profile with any other active line is refused, because the drawn curve would be wrong: an unsupported command, a filter with missing values, or an inline expression, which only E-APO can evaluate.
+- In the editor, the filter list is a dock widget and the plot is the central widget. So the list can be on any side of the plot or in its own window, and the plot gets the extra space when the window grows. The layout and the window size are saved with `QSettings` when the editor closes.
 - "Save" closes the editor, "Apply" keeps it open.
 - Before saving, the editor compares the file with the hash from when it was last loaded or saved. If the file was changed since, it asks whether to overwrite it.
 - Disabling a filter comments its line out. `OFF` is read as disabled too; E-APO itself ignores such lines.

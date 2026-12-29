@@ -7,6 +7,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFile>
@@ -677,4 +678,53 @@ TEST_CASE("The profile editor remembers whether it shows the spectrum", "[window
 	checkBox("Spectrum").click();
 	CHECK(slider().isEnabled());
 	QTest::qWait(50);
+}
+
+TEST_CASE("The profile editor remembers its size and where the filter list is", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents);
+	QSettings{}.clear();
+	QWidget parent;
+
+	const auto openEditor = [&]() -> QMainWindow& {
+		ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
+		REQUIRE(openedEditor(parent));
+		return *openedEditor(parent);
+	};
+	const auto filtersDock = [&] { return openedEditor(parent)->findChild<QDockWidget*>(); };
+
+	QMainWindow& editor = openEditor();
+	CHECK(editor.dockWidgetArea(filtersDock()) == Qt::BottomDockWidgetArea);
+	CHECK(editor.height() == 600);
+
+	// The plot gets the extra space
+	processEvents();
+	const int plotHeight = editor.centralWidget()->height();
+	const int filtersHeight = filtersDock()->height();
+	editor.resize(editor.width(), 750);
+	processEvents();
+	CHECK(filtersDock()->height() == filtersHeight);
+	CHECK(editor.centralWidget()->height() == plotHeight + 150);
+	CAPTURE(plotHeight, filtersHeight);
+	CHECK(plotHeight >= 200);
+	CHECK(filtersHeight >= 200);
+
+	// Side by side, the editor needs more width: the window grows if it is too narrow
+	editor.addDockWidget(Qt::RightDockWidgetArea, filtersDock());
+	editor.resize(300, 500);
+	processEvents();
+	CHECK(editor.width() >= editor.minimumSizeHint().width());
+	CHECK(filtersDock()->width() >= 300);
+	clickPushButton(editor, "Cancel");
+
+	QMainWindow& reopenedEditor = openEditor();
+	CHECK(reopenedEditor.dockWidgetArea(filtersDock()) == Qt::RightDockWidgetArea);
+	CHECK_FALSE(filtersDock()->isFloating());
+	CHECK(reopenedEditor.size().height() == 500);
+
+	filtersDock()->setFloating(true);
+	clickPushButton(reopenedEditor, "Cancel");
+	openEditor();
+	CHECK(filtersDock()->isFloating());
 }

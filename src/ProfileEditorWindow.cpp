@@ -6,6 +6,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QGroupBox>
@@ -17,13 +18,15 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
-#include <QSplitter>
+#include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include <cstdint>
 #include <utility>
 
+inline constexpr auto WindowGeometryKey = "profileEditor/geometry";
+inline constexpr auto WindowLayoutKey = "profileEditor/docks";
 inline constexpr auto SpectrumVisibleKey = "spectrum/visibleInEditor";
 
 void ProfileEditorWindow::openProfile(const QString& profilePath, const QString& devicePattern, QWidget* parent)
@@ -38,7 +41,6 @@ void ProfileEditorWindow::openProfile(const QString& profilePath, const QString&
 	auto* editorWindow = new ProfileEditorWindow(profilePath, devicePattern, std::move(*profile), parent);
 	editorWindow->setAttribute(Qt::WA_DeleteOnClose);
 	editorWindow->setWindowModality(Qt::ApplicationModal);
-	editorWindow->resize(800, 600);
 	editorWindow->show();
 }
 
@@ -46,19 +48,15 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	: QMainWindow(parent), _profilePath(profilePath), _fileHash(std::move(profile.fileHash)), _filters(std::move(profile.filters))
 {
 	setWindowTitle("Edit Profile: " + QFileInfo(profilePath).fileName());
-	setMinimumSize(500, 350);
+	resize(800, 600); // No fixed minimum size: that would let the window be smaller than what the current layout needs
 
-	auto* central = new QWidget(this);
-	QVBoxLayout* mainLayout = new QVBoxLayout(central);
-	mainLayout->setContentsMargins(2, 2, 2, 2);
-	mainLayout->setSpacing(0);
+	// The border between the plot and the filter list can be dragged, but is invisible by default.
+	// The accent color stands out in both the light and the dark theme. The gray colors of the palette don't.
+	// The status bar draws lines between its buttons by default.
+	setStyleSheet("QMainWindow::separator { background: palette(accent); width: 3px; height: 3px; }"
+		"QMainWindow::separator:hover { background: palette(window-text); }"
+		"QStatusBar::item { border: none; }");
 
-	// Create the main splitter (vertical)
-	QSplitter* mainSplitter = new QSplitter(Qt::Vertical, this);
-	mainSplitter->setChildrenCollapsible(false);  // Optional: prevent complete collapse
-	mainSplitter->setHandleWidth(6);
-
-	// Frequency response widget at the top
 	_responseWidget = new FrequencyResponseWidget(this);
 	// E-APO computes filter coefficients at the render device's rate, so the drawn curve must too
 	const auto updateSampleRate = [this, devicePattern] {
@@ -81,9 +79,9 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	plotLayout->setSpacing(0);
 	plotLayout->addWidget(_responseWidget, 1);
 	plotLayout->addWidget(createSpectrumControls());
-	mainSplitter->addWidget(plotContainer);
+	setCentralWidget(plotContainer); // Gets the extra space when the window grows: docks keep their size
 
-	// Filters group (middle section)
+	// Filter list
 	QWidget* filtersContainer = new QWidget(this);
 	QVBoxLayout* filtersLayout = new QVBoxLayout(filtersContainer);
 	filtersLayout->setSpacing(0);
@@ -91,6 +89,7 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	_filterScrollArea = new QScrollArea(this);
 	_filterScrollArea->setWidgetResizable(true);
 	_filterScrollArea->setMinimumHeight(150);
+	_filterScrollArea->setMinimumWidth(300); // At a side of the plot, the list gets only its minimum width at first
 
 	QWidget* scrollContent = new QWidget();
 	_filterListLayout = new QVBoxLayout(scrollContent);
@@ -107,24 +106,22 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	connect(addFilterButton, &QPushButton::clicked, this, &ProfileEditorWindow::addFilter);
 	filtersLayout->addWidget(addFilterButton);
 
-	mainSplitter->addWidget(filtersContainer);
-	mainSplitter->setStretchFactor(0, 1);
-	mainSplitter->setStretchFactor(1, 2);
+	// Can be moved to any side of the plot, or out of the window
+	auto* filtersDock = new QDockWidget("Filters", this);
+	filtersDock->setObjectName("filtersDock"); // Identifies it in the saved layout
+	filtersDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable); // Not closable: there is no way to open it again
+	filtersDock->setWidget(filtersContainer);
+	addDockWidget(Qt::BottomDockWidgetArea, filtersDock);
+	resizeDocks({ filtersDock }, { height() / 2 }, Qt::Vertical);
 
-	// Add splitter to main layout (takes all available space)
-	mainLayout->addWidget(mainSplitter, 1);   // stretch factor 1
-
-	// Bottom buttons - pinned at the bottom
-	QHBoxLayout* buttonLayout = new QHBoxLayout();
-	buttonLayout->addStretch();
-
+	// In the status bar: it stays at the bottom of the window wherever the filter list is
 	QPushButton* saveButton = new QPushButton("Save", this);
 	connect(saveButton, &QPushButton::clicked, this, &ProfileEditorWindow::saveAndClose);
-	buttonLayout->addWidget(saveButton);
+	statusBar()->addPermanentWidget(saveButton);
 
 	QPushButton* cancelButton = new QPushButton("Cancel", this);
 	connect(cancelButton, &QPushButton::clicked, this, &ProfileEditorWindow::close);
-	buttonLayout->addWidget(cancelButton);
+	statusBar()->addPermanentWidget(cancelButton);
 
 	_applyButton = new QPushButton("Apply", this);
 	_applyButton->setToolTip("Saves the changes and keeps the editor open");
@@ -132,10 +129,12 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	// A click leaves the focus in the edited field. Otherwise it would move on to a filter's check box when the button is disabled.
 	_applyButton->setFocusPolicy(Qt::TabFocus);
 	connect(_applyButton, &QPushButton::clicked, this, &ProfileEditorWindow::applyChanges);
-	buttonLayout->addWidget(_applyButton);
+	statusBar()->addPermanentWidget(_applyButton);
 
-	mainLayout->addLayout(buttonLayout);
-	setCentralWidget(central);
+	// Without saved values, both calls change nothing
+	const QSettings settings;
+	restoreGeometry(settings.value(WindowGeometryKey).toByteArray());
+	restoreState(settings.value(WindowLayoutKey).toByteArray());
 
 	// Close on Escape key
 	QShortcut* escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this, nullptr, nullptr, Qt::WindowShortcut);
@@ -143,6 +142,15 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 
 	rebuildFilterUI();
 	_responseWidget->setFilters(_filters);
+}
+
+void ProfileEditorWindow::closeEvent(QCloseEvent* event)
+{
+	QSettings settings;
+	settings.setValue(WindowGeometryKey, saveGeometry());
+	settings.setValue(WindowLayoutKey, saveState());
+
+	QMainWindow::closeEvent(event);
 }
 
 void ProfileEditorWindow::rebuildFilterUI()
