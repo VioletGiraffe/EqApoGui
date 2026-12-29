@@ -2,11 +2,9 @@
 
 Planned work, in the intended order. Defects are not repeated here: they are under "Open" in `known_issues.md`. Remove a section when it is done.
 
-## 1. Small bugs
+## 1. Response curve
 
-See "Open" in `known_issues.md`.
-
-An idea in the same area: low-pass and high-pass filters stretch the dB axis down to their far end, which squeezes the interesting part of the curve. The axis could have a lower limit.
+An idea: low-pass and high-pass filters stretch the dB axis down to their far end, which squeezes the interesting part of the curve. The axis could have a lower limit.
 
 ## 2. Spectrum redesign
 

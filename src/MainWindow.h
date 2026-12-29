@@ -23,7 +23,8 @@ public:
 private:
 	void createNewConfig();
 	void applyPreamp(double gain, bool enabled);
-	void applyProfileSelection(const QAbstractButton* changedButton);
+	// After the user turned a profile on or off. Turning one on turns off the others in its section, unless Ctrl is held.
+	void applyProfileSelection(const QAbstractButton* changedButton, bool checked);
 	void saveConfig();
 	bool loadConfig(); // Reports a failure to the user
 	void editConfigTxt();

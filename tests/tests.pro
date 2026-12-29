@@ -6,6 +6,8 @@ CONFIG += console
 
 include(../src/src.pri)
 
+QT += testlib # Simulated mouse clicks
+
 Release:OUTPUT_DIR=release/
 Debug:OUTPUT_DIR=debug/
 

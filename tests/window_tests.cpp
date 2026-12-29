@@ -17,6 +17,7 @@
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QStringList>
+#include <QTest>
 #include <QWidget>
 
 #include <memory>
@@ -266,6 +267,54 @@ TEST_CASE("Selecting a profile saves once", "[window]")
 
 		profileButtons(window)[2]->click();
 		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\nDevice: X\r\nInclude: a.txt\r\nInclude: b.txt\r\nDevice: Y\r\nInclude: c.txt\r\n");
+	}
+
+	CHECK(messageBoxes.takeMessages().isEmpty());
+}
+
+TEST_CASE("Several active profiles in one section", "[window]")
+{
+	const ConfigFolder folder;
+	MessageBoxCloser messageBoxes;
+
+	folder.write("config.txt", "Preamp: 0 dB\r\nInclude: a.txt\r\nInclude: b.txt\r\n#Include: c.txt\r\n");
+	MainWindow window{ folder.path() };
+	window.show();
+	CHECK(shownProfiles(window) == QStringList{ "+a", "+b", "c" });
+	SaveCounter saves{ folder };
+
+	const auto click = [&](size_t index, Qt::KeyboardModifiers modifiers) {
+		QRadioButton* button = profileButtons(window)[index];
+		QTest::mouseClick(button, Qt::LeftButton, modifiers, QPoint{ 5, button->height() / 2 });
+		CHECK(saves.takeCount() == 1);
+	};
+
+	SECTION("A click on an inactive profile turns off the others")
+	{
+		click(2, Qt::NoModifier);
+		CHECK(shownProfiles(window) == QStringList{ "a", "b", "+c" });
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\n#Include: a.txt\r\n#Include: b.txt\r\nInclude: c.txt\r\n");
+	}
+
+	SECTION("A click on an active profile turns off only that one")
+	{
+		click(0, Qt::NoModifier);
+		CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\n#Include: a.txt\r\nInclude: b.txt\r\n#Include: c.txt\r\n");
+	}
+
+	SECTION("Ctrl+click changes only the clicked profile")
+	{
+		click(2, Qt::ControlModifier);
+		CHECK(shownProfiles(window) == QStringList{ "+a", "+b", "+c" });
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\nInclude: a.txt\r\nInclude: b.txt\r\nInclude: c.txt\r\n");
+
+		click(1, Qt::ControlModifier);
+		CHECK(shownProfiles(window) == QStringList{ "+a", "b", "+c" });
+		CHECK(folder.read("config.txt") == "Preamp: 0 dB\r\nInclude: a.txt\r\n#Include: b.txt\r\nInclude: c.txt\r\n");
+
+		click(1, Qt::NoModifier); // The key counts only while it is held
+		CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
 	}
 
 	CHECK(messageBoxes.takeMessages().isEmpty());

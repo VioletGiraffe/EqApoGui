@@ -11,6 +11,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeySequence>
@@ -182,19 +183,23 @@ void MainWindow::applyPreamp(double gain, bool enabled)
 	saveConfig();
 }
 
-void MainWindow::applyProfileSelection(const QAbstractButton* changedButton)
+void MainWindow::applyProfileSelection(const QAbstractButton* changedButton, bool checked)
 {
 	assert(profileButtons.size() == _config.profiles().size());
 
 	const auto changed = std::find(profileButtons.begin(), profileButtons.end(), changedButton);
 	assert(changed != profileButtons.end());
 
-	// Only this section: another one can have several active profiles in the file, while its buttons show only one of them
+	const bool turnOffOthers = checked && !QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);
 	const qsizetype section = _config.profiles()[changed - profileButtons.begin()].section;
+
+	// The whole selection is saved once, below
+	const QSignalBlocker groupBlocker(profileButtonGroup);
 	for (size_t i = 0; i < profileButtons.size(); ++i)
 	{
-		if (_config.profiles()[i].section == section)
-			_config.setProfileEnabled(i, profileButtons[i]->isChecked());
+		if (turnOffOthers && profileButtons[i] != changedButton && _config.profiles()[i].section == section)
+			profileButtons[i]->setChecked(false);
+		_config.setProfileEnabled(i, profileButtons[i]->isChecked());
 	}
 	saveConfig();
 }
@@ -280,31 +285,20 @@ bool MainWindow::loadConfig()
 		if (name.endsWith(".txt", Qt::CaseInsensitive))
 			name.chop(4);
 		QRadioButton* profileRadio = new QRadioButton(name, this);
-		connect(profileRadio, &QRadioButton::toggled, [this, profileRadio, section{ profile.section }](bool checked) {
+		profileRadio->setToolTip("Ctrl+click to combine several profiles");
+		connect(profileRadio, &QRadioButton::toggled, [profileRadio](bool checked) {
 			QFont f = profileRadio->font();
 			f.setBold(checked);
 			profileRadio->setFont(f);
-
-			if (!checked)
-				return;
-
-			// The group signals this button's change after this slot, and that saves the whole selection.
-			// The buttons unchecked here must not save too: that would make E-APO load a config with no active profile in between.
-			const QSignalBlocker groupBlocker(profileButtonGroup);
-			for (size_t i = 0; i < profileButtons.size(); ++i)
-			{
-				if (profileButtons[i] != profileRadio && _config.profiles()[i].section == section)
-					profileButtons[i]->setChecked(false);
-			}
 		});
 
+		profileButtonGroup->addButton(profileRadio);
+		profileButtons.push_back(profileRadio);
 		if (profile.enabled)
 		{
 			profileRadio->setChecked(true);
 			lastCheckedButton = profileRadio;
 		}
-		profileButtonGroup->addButton(profileRadio);
-		profileButtons.push_back(profileRadio);
 		scrollLayout->addWidget(profileRadio, row, column);
 		if (++column == scrollLayout->columnCount())
 		{

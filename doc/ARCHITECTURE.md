@@ -28,7 +28,7 @@ There are two kinds of files, with separate code for each:
 
 - `EqApoConfig` keeps the file as a list of raw lines and edits only the lines of the profile or preamp that changed. Lines it doesn't recognize, comments included, are saved as they were.
 - With several `Preamp:` lines, the app controls the first active one, or the first one if none are active. If there is none, a commented-out one is added at the top, because a `Device:` or `Channel:` line above it would limit it to that device or channel.
-- Active `Device:` and `Channel:` lines divide the profiles into sections, because E-APO applies the lines below them only to that device or channel. Selecting a profile turns off only the others in its section.
+- Active `Device:` and `Channel:` lines divide the profiles into sections, because E-APO applies the lines below them only to that device or channel. Selecting a profile turns off only the others in its section, and none if Ctrl is held: E-APO applies all active profiles, so several can be combined.
 - Nothing is saved after a failed load, or when the file no longer matches the hash from the last load or save. In the second case `MainWindow` reloads the file and asks the user to repeat the change.
 - Filling in the controls of `MainWindow` must not save. `loadConfig()` blocks their signals for that reason.
 - A signal handler of a control must not show a message box or reload the controls directly, see the comment in `MainWindow::saveConfig()`.

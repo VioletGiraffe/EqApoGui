@@ -19,5 +19,4 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 
 ## Open
 
-**Wrong result**
-- Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)
+None known.
