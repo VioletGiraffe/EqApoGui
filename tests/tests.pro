@@ -8,14 +8,11 @@ include(../src/src.pri)
 
 QT += testlib # Simulated mouse clicks
 
-Release:OUTPUT_DIR=release/
-Debug:OUTPUT_DIR=debug/
-
 DESTDIR = bin/$${OUTPUT_DIR}
 OBJECTS_DIR = build/$${OUTPUT_DIR}
 MOC_DIR = build/$${OUTPUT_DIR}
 
-INCLUDEPATH += ../src ../cpp-template-utils
+INCLUDEPATH += ../src
 
 DEFINES += FIXTURES_DIR=\\\"$$PWD/fixtures/\\\"
 

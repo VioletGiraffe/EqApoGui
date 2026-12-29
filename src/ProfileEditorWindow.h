@@ -11,7 +11,6 @@
 #include <vector>
 
 class QCheckBox;
-class QCloseEvent;
 class QDoubleSpinBox;
 class QPushButton;
 class QScrollArea;
@@ -30,9 +29,6 @@ public:
 
 private:
 	ProfileEditorWindow(const QString& profilePath, const QString& devicePattern, ProfileData profile, QWidget* parent);
-
-protected:
-	void closeEvent(QCloseEvent* event) override;
 
 private slots:
 	void addFilter();

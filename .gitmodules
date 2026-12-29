@@ -4,3 +4,9 @@
 [submodule "cpputils"]
 	path = cpputils
 	url = https://github.com/VioletGiraffe/cpputils
+[submodule "qtutils"]
+	path = qtutils
+	url = https://github.com/VioletGiraffe/qtutils
+[submodule "code-editor"]
+	path = code-editor
+	url = https://github.com/VioletGiraffe/code-editor

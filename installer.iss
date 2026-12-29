@@ -32,8 +32,13 @@ LZMABlockSize=8192
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "build\deploy\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
-Source: "build\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "build\installer\deploy\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
+Source: "build\installer\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "LICENSE"; DestDir: "{app}"
+Source: "NOTICE"; DestDir: "{app}"
+Source: "3rdparty\kissfft\LICENSE"; DestDir: "{app}\licenses\KISS FFT"
+; The texts of the licenses the syntax-highlighting library and its definitions name
+Source: "code-editor\3rdparty\kde\syntax-highlighting\LICENSES\*"; DestDir: "{app}\licenses\KSyntaxHighlighting"
 
 [Icons]
 Name: "{group}\{#ShortcutName}"; Filename: "{app}\{#MyAppExeName}"

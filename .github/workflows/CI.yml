@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 10 # A dialog box that a test leaves open would block the job until GitHub's limit of 6 hours
+    timeout-minutes: 15 # A dialog box that a test leaves open would block the job until GitHub's limit of 6 hours
     permissions:
       contents: write
       deployments: write
@@ -109,7 +109,7 @@ jobs:
           $sections | Sort-Object KB -Descending
         }
 
-        $binary = Get-Item 'release\EqApoGui.exe'
+        $binary = Get-Item 'bin\release\EqApoGui.exe'
         "{0:N2} KB  {1}" -f ($binary.Length / 1KB), $binary.Name
         Get-PeSectionSizes $binary.FullName | Format-Table Name, KB -AutoSize
 

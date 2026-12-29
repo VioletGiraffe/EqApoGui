@@ -15,7 +15,7 @@ A lightweight desktop application for managing Equalizer APO (E-APO) configurati
 
 
 ## Building
-Requires Qt 6 (msvc2022_64) and Visual Studio with the C++ toolset. Set `QT_ROOT_DIR` to the Qt kit folder, the one with `bin\qmake.exe`, either as an environment variable or in `scripts\local-env.bat` (ignored by git).
-- `scripts\build_app.bat [debug]` builds the app into `release` or `debug` and regenerates the Visual Studio project. Run it after adding or removing source files.
-- `scripts\build_tests.bat [debug]` builds the tests, and `scripts\run_tests.bat [debug]` runs them. They need the git submodules: `git submodule update --init`.
+Requires Qt 6 (msvc2022_64) and Visual Studio with the C++ toolset. Set `QT_ROOT_DIR` to the Qt kit folder, the one with `bin\qmake.exe`, either as an environment variable or in `scripts\local-env.bat` (ignored by git). Get the git submodules with `git submodule update --init`.
+- `scripts\build_app.bat [debug]` builds the app into `bin\release` or `bin\debug` and regenerates the Visual Studio solution, `EqApoGui.sln`. Run it after adding or removing source files.
+- `scripts\build_tests.bat [debug]` builds the tests, and `scripts\run_tests.bat [debug]` runs them.
 - `build_installer.bat` builds the app and the installer. It also needs Inno Setup 6.

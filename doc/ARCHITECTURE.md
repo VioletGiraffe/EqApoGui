@@ -23,7 +23,13 @@ There are two kinds of files, with separate code for each:
 | `spectrum/SpectrumSource` | Combines capture and analysis for a display: the current levels, with their fall over time. |
 | `spectrum/SpectrumControls` | Sliders for the fall speed and the smoothing, and their saved values. |
 
-`3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.
+Everything runs on the UI thread.
+
+Libraries:
+- `3rdparty/kissfft`: FFT.
+- `qtutils` (submodule): saving and restoring window sizes and layouts.
+- `code-editor` (submodule): text editor widget. It contains KDE's syntax-highlighting library.
+- `cpputils` and `cpp-template-utils` (submodules): needed by the other two. The tests also use Catch2 from the second one.
 
 ## `config.txt`
 
@@ -43,7 +49,7 @@ There are two kinds of files, with separate code for each:
   - `TextLine`: a line without an effect in E-APO, such as a comment, a title, an unused filter or a blank line.
 - Every `IFilter` keeps the line it was loaded from. Saving writes that line again unless a value was changed; turning it on or off only changes the `#` or `OFF`.
 - A profile with any other active line is refused, because the drawn curve would be wrong: an unsupported command, a filter with missing values, or an inline expression, which only E-APO can evaluate.
-- In the editor, the filter list is a dock widget and the plot is the central widget. So the list can be on any side of the plot or in its own window, and the plot gets the extra space when the window grows. The layout and the window size are saved with `QSettings` when the editor closes.
+- In the editor, the filter list is a dock widget and the plot is the central widget. So the list can be on any side of the plot or in its own window, and the plot gets the extra space when the window grows. `enablePersistence()` from `qtutils` saves and restores the layout and the window size.
 - "Save" closes the editor, "Apply" keeps it open.
 - Before saving, the editor compares the file with the hash from when it was last loaded or saved. If the file was changed since, it asks whether to overwrite it.
 - Disabling a filter comments its line out. `OFF` is read as disabled too; E-APO itself ignores such lines.
@@ -80,7 +86,7 @@ The frequency axis of the response curve and of the spectrum always goes from 15
 
 ## Tests
 
-`tests/` is a separate program with all the app's code except `main.cpp`; both projects get the file list from `src/src.pri`. It uses Catch2, which comes with the `cpp-template-utils` submodule.
+`tests/` is a separate program with all the app's code except `main.cpp`; both projects get the file list and the libraries from `src/src.pri`. It uses Catch2, which comes with the `cpp-template-utils` submodule.
 - `QSettings` writes to a temporary folder instead of the registry.
 - Every test works in its own temporary folder. `EqApoConfig` and `MainWindow` have no default for the config folder, so that a test can't use the real one by accident: only `main.cpp` names it.
 - `tests/fixtures/eapo_responses.txt` holds made-up profiles and the responses that E-APO's own code computed for them. E-APO's code itself can't be in the repository because of its license.
@@ -89,6 +95,7 @@ The frequency axis of the response curve and of the spectrum always goes from 15
 
 ## Build and release
 
+- `EqApoGui.pro` contains the app (`src/src.pro`), the tests and the submodules, which become static libraries. The layout of the folders is given by the submodules: their project files include `global.pri` from the root, find each other beside it, and write the libraries to `bin/<config>`.
 - `scripts/build_app.bat` builds the app, `build_installer.bat` packages it with Inno Setup (`installer.iss`). Both get the Qt and MSVC environment from `scripts/build_env.bat`.
 - `scripts/build_tests.bat` and `scripts/run_tests.bat` build and run the tests.
 - CI runs the tests in Debug and Release and builds the installer on every push. A pushed tag also publishes a release with it.

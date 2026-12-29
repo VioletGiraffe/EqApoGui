@@ -31,15 +31,15 @@ if errorlevel 1 (
 )
 
 :: Create deployment directory
-if exist build\ rmdir /s /q build
-mkdir build\deploy
+if exist build\installer\ rmdir /s /q build\installer
+mkdir build\installer\deploy
 
 :: Copy executable
 echo.
 echo ========================================
 echo Copying executable...
 echo ========================================
-copy release\EqApoGui.exe build\deploy\
+copy bin\release\EqApoGui.exe build\installer\deploy\
 if errorlevel 1 (
 	echo ERROR: Failed to copy executable
 	exit /b 1
@@ -50,11 +50,11 @@ echo.
 echo ========================================
 echo Running windeployqt...
 echo ========================================
-cd build\deploy
+cd build\installer\deploy
 windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-network --no-svg --skip-plugin-types imageformats EqApoGui.exe
 if errorlevel 1 (
 	echo ERROR: windeployqt failed
-	cd ..\..
+	cd ..\..\..
 	exit /b 1
 )
 
@@ -76,7 +76,7 @@ for %%F in (
 
 move vc_redist.x64.exe ..\
 
-cd ..\..
+cd ..\..\..
 
 :: Run Inno Setup
 echo.

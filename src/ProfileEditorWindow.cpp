@@ -4,6 +4,8 @@
 #include "ProfileParser.h"
 #include "spectrum/SpectrumControls.h"
 
+#include "widgets/cpersistenceenabler.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDockWidget>
@@ -25,8 +27,6 @@
 #include <cstdint>
 #include <utility>
 
-inline constexpr auto WindowGeometryKey = "profileEditor/geometry";
-inline constexpr auto WindowLayoutKey = "profileEditor/docks";
 inline constexpr auto SpectrumVisibleKey = "spectrum/visibleInEditor";
 
 void ProfileEditorWindow::openProfile(const QString& profilePath, const QString& devicePattern, QWidget* parent)
@@ -131,10 +131,7 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	connect(_applyButton, &QPushButton::clicked, this, &ProfileEditorWindow::applyChanges);
 	statusBar()->addPermanentWidget(_applyButton);
 
-	// Without saved values, both calls change nothing
-	const QSettings settings;
-	restoreGeometry(settings.value(WindowGeometryKey).toByteArray());
-	restoreState(settings.value(WindowLayoutKey).toByteArray());
+	enablePersistence(this, "profileEditor/window", CPersistenceEnabler::Delayed{ true }, CPersistenceEnabler::SetDefaultSize{ false });
 
 	// Close on Escape key
 	QShortcut* escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), this, nullptr, nullptr, Qt::WindowShortcut);
@@ -142,15 +139,6 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 
 	rebuildFilterUI();
 	_responseWidget->setFilters(_filters);
-}
-
-void ProfileEditorWindow::closeEvent(QCloseEvent* event)
-{
-	QSettings settings;
-	settings.setValue(WindowGeometryKey, saveGeometry());
-	settings.setValue(WindowLayoutKey, saveState());
-
-	QMainWindow::closeEvent(event);
 }
 
 void ProfileEditorWindow::rebuildFilterUI()

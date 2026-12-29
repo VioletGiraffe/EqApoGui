@@ -1,15 +1,19 @@
-# The app's code except main.cpp, for the app and the tests
+# The app's code except main.cpp, and the libraries it links, for the app and the tests
+
+include(../global.pri)
 
 QT = core gui widgets
-CONFIG += c++latest
 
-# Keep Windows.h from defining min/max macros that break std::min/max in TUs mixing WASAPI and Qt/STL headers
-DEFINES += NOMINMAX
+Release:OUTPUT_DIR=release
+Debug:OUTPUT_DIR=debug
 
-msvc*{
-	QMAKE_CXXFLAGS += /MP
-	QMAKE_CXXFLAGS_WARN_ON = /W4
-}
+BIN_DIR = $$PWD/../bin/$${OUTPUT_DIR}   # The project files of the submodules put their libraries here
+
+INCLUDEPATH += \
+	$$PWD/../code-editor/src \
+	$$PWD/../qtutils \
+	$$PWD/../cpputils \
+	$$PWD/../cpp-template-utils
 
 include(../3rdparty/3rdparty.pri)
 
@@ -42,4 +46,4 @@ HEADERS += \
 	$$PWD/spectrum/WasapiLoopbackCapture.h \
 	$$PWD/version.h
 
-LIBS += -lOle32
+LIBS += -L$${BIN_DIR} -lcode_editor -lksyntaxhighlighting -lqtutils -lcpputils -lOle32
