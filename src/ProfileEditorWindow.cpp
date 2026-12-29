@@ -25,7 +25,6 @@
 #include <utility>
 
 inline constexpr auto SpectrumVisibleKey = "spectrum/visibleInEditor";
-inline constexpr auto SpectrumScaleMatchedKey = "spectrum/scaleMatched";
 
 void ProfileEditorWindow::openProfile(const QString& profilePath, const QString& devicePattern, QWidget* parent)
 {
@@ -338,32 +337,21 @@ QWidget* ProfileEditorWindow::createSpectrumControls()
 	auto* visibleCheck = new QCheckBox("Spectrum", container);
 	visibleCheck->setToolTip("Shows what the default output device is playing, with the saved filters applied");
 	visibleCheck->setChecked(settings.value(SpectrumVisibleKey, true).toBool());
-	auto* matchScaleCheck = new QCheckBox("Match scale", container);
-	matchScaleCheck->setToolTip("The spectrum has as many dB per pixel as the curve, and only its loudest part is visible");
-	matchScaleCheck->setChecked(settings.value(SpectrumScaleMatchedKey, false).toBool());
 	_spectrumControls = new SpectrumControls(container);
 	_spectrumControls->layout()->setContentsMargins(0, 0, 0, 0);
 
 	layout->addWidget(visibleCheck);
-	layout->addWidget(matchScaleCheck);
 	layout->addWidget(_spectrumControls, 1);
 
 	_spectrumTimer = new QTimer(this);
 	_spectrumTimer->setInterval(33);
 	connect(_spectrumTimer, &QTimer::timeout, this, &ProfileEditorWindow::updateSpectrum);
 
-	connect(visibleCheck, &QCheckBox::toggled, matchScaleCheck, &QWidget::setEnabled);
 	connect(visibleCheck, &QCheckBox::toggled, this, [this](bool checked) {
 		QSettings{}.setValue(SpectrumVisibleKey, checked);
 		setSpectrumVisible(checked);
 	});
-	connect(matchScaleCheck, &QCheckBox::toggled, this, [this](bool checked) {
-		QSettings{}.setValue(SpectrumScaleMatchedKey, checked);
-		_responseWidget->setSpectrumScaleMatched(checked);
-	});
 
-	matchScaleCheck->setEnabled(visibleCheck->isChecked());
-	_responseWidget->setSpectrumScaleMatched(matchScaleCheck->isChecked());
 	setSpectrumVisible(visibleCheck->isChecked());
 	return container;
 }

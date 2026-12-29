@@ -662,25 +662,19 @@ TEST_CASE("The profile editor remembers whether it shows the spectrum", "[window
 
 	openEditor();
 	CHECK(checkBox("Spectrum").isChecked());
-	CHECK_FALSE(checkBox("Match scale").isChecked());
 	CHECK(slider().isEnabled());
-	checkBox("Match scale").click();
 	QTest::qWait(100); // Several updates, without an output device too
 
 	checkBox("Spectrum").click();
-	CHECK_FALSE(checkBox("Match scale").isEnabled());
 	CHECK_FALSE(slider().isEnabled());
 	QTest::qWait(50);
 	clickPushButton(*openedEditor(parent), "Cancel");
 
 	openEditor();
 	CHECK_FALSE(checkBox("Spectrum").isChecked());
-	CHECK(checkBox("Match scale").isChecked());
-	CHECK_FALSE(checkBox("Match scale").isEnabled());
 	CHECK_FALSE(slider().isEnabled());
 
 	checkBox("Spectrum").click();
-	CHECK(checkBox("Match scale").isEnabled());
 	CHECK(slider().isEnabled());
 	QTest::qWait(50);
 }

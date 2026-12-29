@@ -61,9 +61,7 @@ The captured audio includes the effect of E-APO: measured on one device, where E
 
 The frequency axis of the response curve and of the spectrum always goes from 15 Hz to 24 kHz. Both lines end at half the sample rate: above it, there is no sound, and the filter formulas only return a mirror image.
 
-`FrequencyResponseWidget` draws the spectrum in one of two ways:
-- **With its own dB scale**, from -90 dB to full scale, without numbers.
-- **Matched to the scale of the curve:** the same dB per pixel, so a change of the curve and its effect on the spectrum have the same height. The recent peak is kept near the top, and only the loudest part is visible.
+`FrequencyResponseWidget` draws the spectrum over the full height of the plot, with a dB scale of its own and without numbers. The scale of the curve would not work for it: that covers 6 to about 30 dB, music much more.
 
 `SpectrumAnalyzer` runs three FFTs of different lengths over the most recent audio, each for one part of the frequency axis:
 

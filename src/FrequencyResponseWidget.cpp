@@ -30,16 +30,9 @@ inline constexpr double MaxAttenuationDb = 24.0;
 inline constexpr QColor SpectrumLineColor{ 90, 180, 120 };
 inline constexpr QColor SpectrumFillColor{ 90, 180, 120, 60 };
 inline constexpr double SpectrumLineWidth = 1.0;
-// Its own scale
-inline constexpr double SpectrumMinDb = -90.0;
-inline constexpr double SpectrumMaxDb = 0.0;
-// Matched to the scale of the curve
-inline constexpr double SpectrumPeakMarginDb = 2.0; // From the recent peak to the top
-// The time in which the recent peak covers 63% of the way to the actual one.
-// Rising is faster: until the recent peak has caught up with louder sound, the top of the spectrum is cut off.
-inline constexpr double SpectrumPeakRiseSeconds = 0.5;
-inline constexpr double SpectrumPeakFallSeconds = 3.0;
-inline constexpr double SpectrumQuietDb = -70.0; // The recent peak doesn't follow quieter sound, otherwise silence would be magnified
+// Its scale, independent of the dB axis of the curve
+inline constexpr double SpectrumMinDb = -70.0; // Quieter sound is hardly audible within music
+inline constexpr double SpectrumMaxDb = -5.0; // 9 dB above the bass peaks seen in loud, heavily compressed music
 
 // Generate logarithmically-spaced frequencies for the whole axis
 inline void generateLogFrequencies(std::vector<double>& frequencies, size_t numPoints)
@@ -123,16 +116,6 @@ void FrequencyResponseWidget::setSpectrum(const std::vector<double>& frequencies
 	_spectrumFrequencies = frequencies;
 	_spectrumLevels = levels;
 
-	const auto now = std::chrono::steady_clock::now();
-	if (const double peak = levels.empty() ? SpectrumMinDb : std::ranges::max(levels); peak > SpectrumQuietDb)
-	{
-		const double elapsedSeconds = std::chrono::duration<double>(now - _lastSpectrumTime).count();
-		const double recentPeak = _spectrumPeak.value_or(peak);
-		const double followSeconds = peak > recentPeak ? SpectrumPeakRiseSeconds : SpectrumPeakFallSeconds;
-		_spectrumPeak = std::lerp(recentPeak, peak, 1.0 - std::exp(-elapsedSeconds / followSeconds));
-	}
-	_lastSpectrumTime = now;
-
 	update();
 }
 
@@ -142,12 +125,6 @@ void FrequencyResponseWidget::setSpectrumMessage(const QString& message)
 		return;
 
 	_spectrumMessage = message;
-	update();
-}
-
-void FrequencyResponseWidget::setSpectrumScaleMatched(bool matched)
-{
-	_spectrumScaleMatched = matched;
 	update();
 }
 
@@ -207,20 +184,12 @@ void FrequencyResponseWidget::drawSpectrum(QPainter& p)
 	if (_spectrumLevels.empty())
 		return;
 
-	double minDb = SpectrumMinDb;
-	double maxDb = SpectrumMaxDb;
-	if (_spectrumScaleMatched)
-	{
-		maxDb = _spectrumPeak.value_or(SpectrumMaxDb) + SpectrumPeakMarginDb;
-		minDb = maxDb - (_maxDb - _minDb);
-	}
-
 	QPolygonF line;
 	line.reserve(std::ssize(_spectrumLevels) + 2);
 	for (size_t i = 0; i < _spectrumLevels.size(); ++i)
 	{
-		const double level = std::clamp(_spectrumLevels[i], minDb, maxDb);
-		line.emplace_back(plotArea.left() + freqToX(_spectrumFrequencies[i]) * plotArea.width(), plotArea.top() + dbToY(level, minDb, maxDb) * plotArea.height());
+		const double level = std::clamp(_spectrumLevels[i], SpectrumMinDb, SpectrumMaxDb);
+		line.emplace_back(plotArea.left() + freqToX(_spectrumFrequencies[i]) * plotArea.width(), plotArea.top() + dbToY(level, SpectrumMinDb, SpectrumMaxDb) * plotArea.height());
 	}
 
 	p.setPen(QPen(SpectrumLineColor, SpectrumLineWidth));
