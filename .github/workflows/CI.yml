@@ -178,3 +178,4 @@ jobs:
         tag_name: ${{ github.ref }}
         name: ${{ github.ref_name }}
         body: ${{ steps.changelog.outputs.body }}
+        draft: true # Published by hand after editing the notes
