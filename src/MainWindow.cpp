@@ -1,6 +1,9 @@
 #include "MainWindow.h"
 #include "ProfileEditorWindow.h"
+#include "TextEditorWindow.h"
 #include "version.h"
+
+#include "textfileeditor.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -19,7 +22,6 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMessageBox>
-#include <QProcess>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScreen>
@@ -307,7 +309,7 @@ bool MainWindow::loadConfig()
 				ProfileEditorWindow::openProfile(QDir{ _config.configFolder() }.filePath(name), devicePattern, this);
 			});
 			
-			QAction* openAction = contextMenu.addAction("Open in Notepad");
+			QAction* openAction = contextMenu.addAction("Edit as Text...");
 			connect(openAction, &QAction::triggered, [this, name]() {
 				editFile(name);
 			});
@@ -337,15 +339,15 @@ bool MainWindow::loadConfig()
 
 void MainWindow::editConfigTxt()
 {
-	editFile("config.txt");
+	// Without the reload, the next change made here would be discarded, because the file doesn't match the loaded state
+	if (const auto* editor = editFile("config.txt"))
+		connect(editor, &TextFileEditor::saved, this, &MainWindow::loadConfig, Qt::UniqueConnection); // The editor may have been open already
 }
 
-void MainWindow::editFile(QString fileName)
+TextFileEditor* MainWindow::editFile(const QString& fileName)
 {
-	if (!fileName.contains(':'))
-		fileName = _config.configFolder() + '/' + fileName;
-
-	QProcess::startDetached("notepad.exe", { fileName });
+	// An Include path can be absolute
+	return TextEditorWindow::openFile(QDir{ _config.configFolder() }.filePath(fileName), this);
 }
 
 void MainWindow::filterProfiles(const QString& searchText)

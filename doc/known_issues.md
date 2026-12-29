@@ -10,7 +10,7 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **After an external change to `config.txt`, the user's last change in the app is discarded**, with a message. The folder is not watched: the check happens right before saving.
 - **An external change can still be lost if it happens between that check and the save**, about 1 ms, or during the retries if the other program is still writing at that moment.
 - **If `config.txt` is deleted while the app runs, saving shows an error** and does not create the file again.
-- **Saving always writes Windows line endings.** Saving `config.txt` also adds a commented-out preamp line if there is none.
+- **Saving always writes Windows line endings**, except in the text editor, which keeps those of the file. Saving `config.txt` also adds a commented-out preamp line if there is none.
 - **`Stage:` and `If:` lines in `config.txt` don't start a section.** Profiles separated only by them share one choice.
 - **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
 - **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.

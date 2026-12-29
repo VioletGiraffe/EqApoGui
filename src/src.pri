@@ -26,6 +26,7 @@ SOURCES += \
 	$$PWD/OutputDevice.cpp \
 	$$PWD/ProfileEditorWindow.cpp \
 	$$PWD/ProfileParser.cpp \
+	$$PWD/TextEditorWindow.cpp \
 	$$PWD/spectrum/SpectrumAnalyzer.cpp \
 	$$PWD/spectrum/SpectrumControls.cpp \
 	$$PWD/spectrum/SpectrumSource.cpp \
@@ -40,6 +41,7 @@ HEADERS += \
 	$$PWD/OutputDevice.h \
 	$$PWD/ProfileEditorWindow.h \
 	$$PWD/ProfileParser.h \
+	$$PWD/TextEditorWindow.h \
 	$$PWD/spectrum/SpectrumAnalyzer.h \
 	$$PWD/spectrum/SpectrumControls.h \
 	$$PWD/spectrum/SpectrumSource.h \

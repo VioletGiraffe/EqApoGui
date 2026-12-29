@@ -2,11 +2,18 @@
 
 #include "MainWindow.h"
 #include "ProfileEditorWindow.h"
+#include "TextEditorWindow.h"
 #include "spectrum/SpectrumControls.h"
 
+#include "textfileeditor.h"
+#include "textfileformat.h"
+#include "widgets/widgetutils.h"
+
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDialog>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QEvent>
@@ -15,6 +22,7 @@
 #include <QLayout>
 #include <QMainWindow>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
@@ -25,8 +33,9 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
-#include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -38,12 +47,12 @@ void processEvents()
 	QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // processEvents() leaves these to an event loop, and there is none
 }
 
-// Closes every message box that opens, and remembers its text
+// Closes every dialog that opens, because an open one would block the test. Remembers the text of a message box and the title of any other dialog.
 class MessageBoxCloser final : public QObject {
 public:
 	MessageBoxCloser() { qApp->installEventFilter(this); }
 
-	std::optional<QMessageBox::StandardButton> answer; // Unset: the default button
+	QString answer; // The text of the button to click in a message box. Empty: the default button.
 
 	// The messages since the last call
 	[[nodiscard]] QStringList takeMessages()
@@ -55,18 +64,24 @@ public:
 private:
 	bool eventFilter(QObject* object, QEvent* event) override
 	{
-		auto* box = event->type() == QEvent::Show ? qobject_cast<QMessageBox*>(object) : nullptr;
-		if (box)
-		{
-			_messages << box->text();
-			// Queued: the box isn't ready to be closed until its own event loop runs
-			QMetaObject::invokeMethod(box, [this, box] {
-				QAbstractButton* button = answer ? box->button(*answer) : box->defaultButton();
-				if (!button)
-					button = box->button(QMessageBox::Ok);
-				button->click();
-			}, Qt::QueuedConnection);
-		}
+		auto* dialog = event->type() == QEvent::Show ? qobject_cast<QDialog*>(object) : nullptr;
+		if (!dialog)
+			return false;
+
+		auto* box = qobject_cast<QMessageBox*>(dialog);
+		_messages << (box ? box->text() : dialog->windowTitle());
+		// Queued: the dialog isn't ready to be closed until its own event loop runs
+		QMetaObject::invokeMethod(dialog, [this, dialog, box] {
+			if (!box)
+				return dialog->reject();
+
+			const auto buttons = box->buttons();
+			const auto answerButton = std::ranges::find(buttons, answer, &QAbstractButton::text);
+			QAbstractButton* button = answerButton != buttons.end() ? *answerButton : box->defaultButton();
+			if (!button)
+				button = box->button(QMessageBox::Ok);
+			button->click();
+		}, Qt::QueuedConnection);
 		return false;
 	}
 
@@ -203,6 +218,30 @@ const QByteArray ProfileContents =
 [[nodiscard]] QMainWindow* openedEditor(const QWidget& parent)
 {
 	return parent.findChild<QMainWindow*>();
+}
+
+[[nodiscard]] std::vector<TextEditorWindow*> textEditors()
+{
+	return WidgetUtils::findTopLevelWindows<TextEditorWindow>();
+}
+
+// Deletes the text editors at the end of a test: they have no parent, and closing one with unsaved changes would open a dialog
+class TextEditorCloser {
+public:
+	TextEditorCloser() = default;
+	~TextEditorCloser() { qDeleteAll(textEditors()); }
+
+	TextEditorCloser(const TextEditorCloser&) = delete;
+	TextEditorCloser& operator=(const TextEditorCloser&) = delete;
+};
+
+void saveInTextEditor(const TextEditorWindow& window)
+{
+	const auto actions = window.findChildren<QAction*>();
+	const auto saveAction = std::ranges::find(actions, "&Save", &QAction::text);
+	REQUIRE(saveAction != actions.end());
+	(*saveAction)->trigger();
+	processEvents();
 }
 
 }
@@ -581,7 +620,7 @@ TEST_CASE("Saving in the profile editor", "[window]")
 		CHECK(folder.read("profile.txt") == changedProfile);
 		REQUIRE(openedEditor(parent));
 
-		messageBoxes.answer = QMessageBox::Yes;
+		messageBoxes.answer = "&Yes";
 		clickPushButton(*openedEditor(parent), "Save");
 		CHECK(messageBoxes.takeMessages().size() == 2); // The question and the confirmation
 		CHECK(folder.read("profile.txt") == editedProfile);
@@ -727,4 +766,125 @@ TEST_CASE("The profile editor remembers its size and where the filter list is", 
 	clickPushButton(reopenedEditor, "Cancel");
 	openEditor();
 	CHECK(filtersDock()->isFloating());
+}
+
+TEST_CASE("Saving config.txt in the text editor reloads the main window", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", ThreeProfiles);
+	MessageBoxCloser messageBoxes;
+	const TextEditorCloser editorCloser;
+	const MainWindow window{ folder.path() };
+	CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
+
+	clickPushButton(window, "Edit config.txt");
+	clickPushButton(window, "Edit config.txt");
+	REQUIRE(textEditors().size() == 1); // The second click found the open one
+	TextEditorWindow& editor = *textEditors()[0];
+	CHECK(editor.windowTitle().startsWith("config.txt"));
+
+	editor.findChild<QPlainTextEdit*>()->appendPlainText("Include: d.txt");
+	CHECK(editor.isWindowModified());
+	CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c" });
+	saveInTextEditor(editor);
+	CHECK_FALSE(editor.isWindowModified());
+	CHECK(folder.read("config.txt") == ThreeProfiles + "\r\nInclude: d.txt");
+	CHECK(shownProfiles(window) == QStringList{ "a", "+b", "c", "+d" });
+
+	// The loaded state matches the file, so the next change is not discarded
+	profileButtons(window)[0]->click();
+	CHECK(messageBoxes.takeMessages().isEmpty());
+	CHECK(shownProfiles(window) == QStringList{ "+a", "b", "c", "d" });
+	CHECK(folder.read("config.txt").contains("\r\nInclude: a.txt\r\n#Include: b.txt\r\n"));
+}
+
+TEST_CASE("The text editor keeps the ANSI encoding of a file", "[window]")
+{
+	const QByteArray ansiText = "# \xE4\xF6\r\nPreamp: -3 dB\r\n";
+	if (QString::fromLocal8Bit(ansiText).toLocal8Bit() != ansiText)
+	{
+		WARN("Not tested: this system has UTF-8 or a multi-byte encoding as its ANSI encoding");
+		return;
+	}
+
+	const ConfigFolder folder;
+	folder.write("ansi.txt", ansiText);
+	MessageBoxCloser messageBoxes;
+	const TextEditorCloser editorCloser;
+	REQUIRE(TextEditorWindow::openFile(folder.filePath("ansi.txt"), nullptr));
+	TextEditorWindow& editor = *textEditors().at(0);
+	CHECK(editor.findChild<QPlainTextEdit*>()->toPlainText() == QString::fromLocal8Bit("# \xE4\xF6\nPreamp: -3 dB\n"));
+
+	editor.findChild<QPlainTextEdit*>()->insertPlainText("# ");
+	saveInTextEditor(editor);
+	CHECK(folder.read("ansi.txt") == "# " + ansiText);
+	CHECK(messageBoxes.takeMessages().isEmpty());
+
+	// A character that the encoding lacks is reported, not replaced
+	editor.findChild<QPlainTextEdit*>()->insertPlainText("日");
+	saveInTextEditor(editor);
+	CHECK(messageBoxes.takeMessages().size() == 1);
+	CHECK(editor.isWindowModified());
+	CHECK(folder.read("ansi.txt") == "# " + ansiText);
+	CHECK_FALSE(encodeTextFile("日", { .encoding = "Locale" })); // Another name for the ANSI encoding, with a converter of its own
+}
+
+TEST_CASE("The text editor saves a file that another program blocks for a moment", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents);
+	MessageBoxCloser messageBoxes;
+	const TextEditorCloser editorCloser;
+	const TextFileEditor* fileEditor = TextEditorWindow::openFile(folder.filePath("profile.txt"), nullptr);
+	REQUIRE(fileEditor);
+	int savedCount = 0;
+	QObject::connect(fileEditor, &TextFileEditor::saved, [&] { ++savedCount; });
+
+	TextEditorWindow& editor = *textEditors().at(0);
+	editor.findChild<QPlainTextEdit*>()->insertPlainText("# Edited\n");
+	{
+		FileHandle openFile = openWithoutDeleteSharing(folder.filePath("profile.txt"));
+		const std::jthread otherProgram{ [&openFile] {
+			std::this_thread::sleep_for(std::chrono::milliseconds{ 120 });
+			openFile.reset();
+		} };
+		saveInTextEditor(editor);
+	}
+	CHECK(messageBoxes.takeMessages().isEmpty());
+	CHECK(savedCount == 1);
+	CHECK(folder.read("profile.txt") == "# Edited\r\n" + ProfileContents);
+}
+
+TEST_CASE("Closing the text editor with unsaved changes", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents);
+	MessageBoxCloser messageBoxes;
+	const TextEditorCloser editorCloser;
+	REQUIRE(TextEditorWindow::openFile(folder.filePath("profile.txt"), nullptr));
+	textEditors().at(0)->findChild<QPlainTextEdit*>()->insertPlainText("# Edited\n");
+
+	const auto closeAndAnswer = [&messageBoxes](const QString& buttonText) {
+		messageBoxes.answer = buttonText;
+		textEditors().at(0)->close();
+		CHECK(messageBoxes.takeMessages().size() == 1);
+	};
+
+	closeAndAnswer("Cancel");
+	REQUIRE(textEditors().size() == 1);
+	CHECK(folder.read("profile.txt") == ProfileContents);
+
+	SECTION("Discard")
+	{
+		closeAndAnswer("&Discard");
+		CHECK(textEditors().empty());
+		CHECK(folder.read("profile.txt") == ProfileContents);
+	}
+
+	SECTION("Save")
+	{
+		closeAndAnswer("&Save");
+		CHECK(textEditors().empty());
+		CHECK(folder.read("profile.txt") == "# Edited\r\n" + ProfileContents);
+	}
 }

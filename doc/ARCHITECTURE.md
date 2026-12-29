@@ -13,6 +13,7 @@ There are two kinds of files, with separate code for each:
 | `MainWindow` | Main window: profile list, search, global preamp. Every change is saved immediately. |
 | `EqApoConfig` | Model of `config.txt`: load, edit, save, add a profile. |
 | `ProfileEditorWindow` | Editor of one profile. Saves only on request. |
+| `TextEditorWindow` | Window around the text editor of `code-editor`, for `config.txt` and the profiles. |
 | `ProfileParser` | Profile text to filter objects and back. Also parses the `Preamp:` line for `EqApoConfig`. |
 | `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
 | `FrequencyResponseWidget` | Draws that response for a profile, and the spectrum behind it. |
@@ -37,6 +38,7 @@ Libraries:
 - With several `Preamp:` lines, the app controls the first active one, or the first one if none are active. If there is none, a commented-out one is added at the top, because a `Device:` or `Channel:` line above it would limit it to that device or channel.
 - Active `Device:` and `Channel:` lines divide the profiles into sections, because E-APO applies the lines below them only to that device or channel. Selecting a profile turns off only the others in its section, and none if Ctrl is held: E-APO applies all active profiles, so several can be combined.
 - Nothing is saved after a failed load, or when the file no longer matches the hash from the last load or save. In the second case `MainWindow` reloads the file and asks the user to repeat the change.
+- `MainWindow` also reloads the file when it is saved in the built-in text editor.
 - Filling in the controls of `MainWindow` must not save. `loadConfig()` blocks their signals for that reason.
 - A signal handler of a control must not show a message box or reload the controls directly, see the comment in `MainWindow::saveConfig()`.
 
@@ -58,6 +60,8 @@ Libraries:
 ## Saving
 
 `saveConfigFile()` writes a temporary file beside the target and renames it, so a failed save leaves the old file as it was. It retries for a moment, because a file can't be replaced while another program has it open.
+
+The text editor saves by itself in `code-editor`, with retries too. It keeps the encoding and the line endings of the file.
 
 ## Spectrum
 
@@ -90,7 +94,7 @@ The frequency axis of the response curve and of the spectrum always goes from 15
 - `QSettings` writes to a temporary folder instead of the registry.
 - Every test works in its own temporary folder. `EqApoConfig` and `MainWindow` have no default for the config folder, so that a test can't use the real one by accident: only `main.cpp` names it.
 - `tests/fixtures/eapo_responses.txt` holds made-up profiles and the responses that E-APO's own code computed for them. E-APO's code itself can't be in the repository because of its license.
-- The window tests use Qt's offscreen platform, so nothing appears on the screen, and close the message boxes themselves. They must not use "Create new EQ", "Edit config.txt", "Open in Notepad" or "Open config folder", which start other programs.
+- The window tests use Qt's offscreen platform, so nothing appears on the screen, and close the message boxes themselves. They must not use "Open config folder", which starts another program.
 - An assertion failure ends the test run with an error instead of opening a dialog box.
 
 ## Build and release
