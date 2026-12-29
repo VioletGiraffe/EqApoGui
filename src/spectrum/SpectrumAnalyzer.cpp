@@ -14,6 +14,9 @@ inline constexpr BandParameters Bands[] = { { 32768, 375.0 }, { 8192, 1500.0 }, 
 inline constexpr int PointsPerOctave = 96;
 // The windows cover different stretches of time. Without a crossfade, changing sound makes a false spike where they meet.
 inline constexpr double CrossfadeOctaves = 0.5;
+// The least width of the range that is added up around a point, in bins of the longest FFT.
+// The FFT spreads a tone over a few bins, so a narrower range misses part of its energy. 2.5 bins keep the level within 0.6 dB.
+inline constexpr double MinWidthInBins = 2.5;
 
 // The power of two that keeps the duration of the FFT windows closest to that at 48 kHz
 static double fftSizeScale(uint32_t sampleRate)
@@ -94,15 +97,19 @@ const std::vector<double>& SpectrumAnalyzer::computeSpectrumDb(double smoothingO
 {
 	assert(smoothingOctaves > 0.0);
 
-	const double halfWidth = std::exp2(smoothingOctaves / 2.0); // As a frequency ratio
+	const double halfWidthRatio = std::exp2(smoothingOctaves / 2.0);
+	const double minHalfWidthHz = MinWidthInBins / 2.0 * _sampleRate / _bands.front().fftSize;
+	const auto upperEdge = [&](double frequency) { return std::max(frequency * halfWidthRatio, frequency + minHalfWidthHz); };
+	const auto lowerEdge = [&](double frequency) { return std::min(frequency / halfWidthRatio, frequency - minHalfWidthHz); };
+
 	for (Band& band : _bands)
-		analyzeBand(band, band.maxFrequency * std::exp2(CrossfadeOctaves / 2.0) * halfWidth);
+		analyzeBand(band, upperEdge(band.maxFrequency * std::exp2(CrossfadeOctaves / 2.0)));
 
 	const double minEnergy = std::pow(10.0, MinLevelDb / 10.0);
 	for (size_t i = 0; i < _frequencies.size(); ++i)
 	{
-		const double low = _frequencies[i] / halfWidth;
-		const double high = _frequencies[i] * halfWidth;
+		const double low = lowerEdge(_frequencies[i]);
+		const double high = upperEdge(_frequencies[i]);
 		const BandMix& mix = _bandMixes[i];
 
 		double energy = energyBetween(_bands[mix.bandIndex], low, high);

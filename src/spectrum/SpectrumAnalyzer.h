@@ -20,7 +20,7 @@ public:
 	void pushSamples(std::span<const float> samples);
 
 	// One level in dB for each of frequencies(). A full-scale sine in both stereo channels reads 0, silence reads MinLevelDb.
-	// smoothingOctaves: the width of the frequency range that is added up around each point.
+	// smoothingOctaves: the width of the frequency range that is added up around each point. Wider in the bass if the FFT needs it.
 	const std::vector<double>& computeSpectrumDb(double smoothingOctaves);
 
 	// Ascending, evenly spaced on a logarithmic axis. Ends below 20 kHz if the sample rate is too low for it.

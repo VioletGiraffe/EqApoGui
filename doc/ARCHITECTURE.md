@@ -65,7 +65,8 @@ A separate window, opened with the "Spectrum" button. `SpectrumWidget` reads cap
 - **Points:** each point is the energy within a fraction of an octave around it. The level of a single FFT bin would show noise about 6 dB lower in a window 4 times longer. The points are closer together than the range they cover: otherwise a tone between two points reads up to 3 dB too low.
 - **Crossfade:** the windows cover different stretches of time, so they disagree while the sound changes. The parts fade into each other to avoid a false spike there.
 - **Channels** are combined by energy after the FFT, so sound with opposite phase in two channels doesn't cancel. One complex FFT analyzes two channels at once.
-- **Resolution:** two equal tones must be about 2.4 bins apart to show as two. Below about 100 Hz a tone is wider than the usual smoothing of 1/24 octave and reads too low.
+- **Resolution:** two equal tones must be about 2.4 bins apart to show as two.
+- **Bass:** the FFT spreads a tone over a few bins. Below about 130 Hz that is wider than the usual 1/24 octave, so each point covers at least 2.5 bins there. Tones then have the right level, but noise reads higher than in the rest of the spectrum: about 6 dB at 30 Hz. The same spreading costs a tone up to 1 dB just above 375 and 1500 Hz. That is not corrected, because it would make a step in the noise there.
 
 ## Tests
 

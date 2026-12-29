@@ -16,10 +16,9 @@ The capture and the calculation are done, see `ARCHITECTURE.md`. The window is s
 - The line rises at once and falls at an adjustable speed. The fall uses the real time between two updates.
 - The app remembers these settings with `QSettings`. They are its first saved settings.
 
-**If the calculation turns out too slow** (not measured yet): the lower bands can use a decimated signal (48 -> 12 -> 3 kHz), each with an FFT of 2048. It needs a low-pass filter before each step. The filters can be short, because each band shows only the lowest quarter of its frequency range: estimated 24 taps for 100 dB of attenuation. Weak attenuation would show loud midrange as false bass peaks. FIR filters fit better than IIR here, because the discarded samples don't have to be computed.
+**Cost of the calculation**, median and 95th percentile per update, one update every 33 ms (Release, one P-core): 0.5 and 0.6 ms at 48 kHz stereo, 2.1 and 2.4 ms at 192 kHz stereo, 1.7 and 2.0 ms at 48 kHz with 8 channels. No need for decimation.
 
 **Open points:**
 - The bands react at different speeds: is that visible or annoying?
 - Look: peak hold, level range.
-- Bass tones read too low at 1/24 octave, because the FFT spreads them wider than that: 5.7 dB at 30 Hz, 2 dB at 60 Hz, below 1 dB from 100 Hz. Wider smoothing in the bass would fix that, but show bass noise higher.
 - Is the smoothing width adjustable too, or fixed at 1/24 octave?

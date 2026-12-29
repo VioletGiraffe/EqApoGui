@@ -68,7 +68,8 @@ TEST_CASE("Spectrum: a tone peaks at its frequency and its level", "[spectrum]")
 
 			const auto peak = std::ranges::max_element(spectrum);
 			CHECK(*peak < -19.9);
-			CHECK(*peak > -22.0); // The FFT spreads a low tone wider than the smoothing, so part of its energy is not counted
+			// Just above the takeover, the shorter FFT spreads a tone a little wider than the smoothing, most at low sample rates
+			CHECK(*peak > (sampleRate < 44100 ? -21.5 : -21.0));
 			CHECK(std::abs(std::log2(analyzer.frequencies()[peak - spectrum.begin()] / frequency)) < 1.0 / 48.0);
 
 			// Nothing but the tone: no point more than half an octave away comes close to it
@@ -77,6 +78,25 @@ TEST_CASE("Spectrum: a tone peaks at its frequency and its level", "[spectrum]")
 				if (std::abs(std::log2(analyzer.frequencies()[i] / frequency)) > 0.5)
 					REQUIRE(spectrum[i] < -80.0);
 			}
+		}
+	}
+}
+
+TEST_CASE("Spectrum: bass tones have the right level although the FFT spreads them wider than the smoothing", "[spectrum]")
+{
+	for (const uint32_t sampleRate : { 16000u, 44100u, 48000u, 192000u })
+	{
+		for (const double frequency : { 20.0, 25.3, 30.0, 41.2, 55.0, 61.7, 80.0, 98.0, 110.0, 130.0 })
+		{
+			CAPTURE(sampleRate, frequency);
+			SpectrumAnalyzer analyzer{ sampleRate, 2 };
+			analyzer.pushSamples(stereoSine(sampleRate, frequency, 1.0, 1.0));
+			const std::vector<double>& spectrum = analyzer.computeSpectrumDb(DefaultSmoothing);
+			CHECK(std::ranges::max(spectrum) > -0.7);
+			CHECK(std::ranges::max(spectrum) < 0.1);
+
+			if (frequency >= 30.0) // Still narrow enough to separate notes half an octave apart
+				CHECK(levelAt(analyzer, spectrum, frequency * std::numbers::sqrt2) < -50.0);
 		}
 	}
 }
@@ -115,7 +135,7 @@ TEST_CASE("Spectrum: noise has no steps where one FFT takes over from another", 
 	for (size_t i = 0; i < energy.size(); ++i)
 	{
 		const double frequency = analyzer.frequencies()[i];
-		if (frequency < 100.0) // Too few bins for a stable average
+		if (frequency < 150.0) // The smoothing is wider there
 			continue;
 
 		const double expected = 1.0 / 6.0 * frequency * octaves / 24000.0;
