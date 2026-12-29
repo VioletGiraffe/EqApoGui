@@ -13,6 +13,10 @@ The spectrum is drawn behind the response curve in the profile editor, see `ARCH
 - The bands react at different speeds: is that visible or annoying?
 - Look: peak hold.
 
-## 2. About dialog
+## 2. App icon
+
+The app has none yet. The text editor window inherits it, so it should not get the SVG icon of `code-editor`: the installer leaves out Qt's SVG support.
+
+## 3. About dialog
 
 It attributes the author, Qt and the other libraries. The installer deliberately ships no license text for Qt.

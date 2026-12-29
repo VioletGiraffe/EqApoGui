@@ -4,6 +4,7 @@
 #include "ProfileParser.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -133,6 +134,8 @@ std::expected<QString, QString> EqApoConfig::createNewProfile(const QString& nam
 
 	QFile file(filePath);
 	const bool fileExisted = file.exists();
+	if (fileExisted && QFileInfo{ filePath } == QFileInfo{ configFilePath }) // Not a comparison of the names: "Config" and "./config" are the same file
+		return std::unexpected("config.txt is the main configuration, not a profile. Please choose another name.");
 	if (!fileExisted && !file.open(QIODevice::WriteOnly))
 		return std::unexpected("Failed to create file: " + file.errorString());
 	file.close();

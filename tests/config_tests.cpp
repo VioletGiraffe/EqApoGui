@@ -374,6 +374,19 @@ TEST_CASE("Creating a profile", "[config]")
 		CHECK(folder.read("a.txt") == "Preamp: -1 dB\r\n");
 	}
 
+	SECTION("config.txt itself is refused")
+	{
+		const QByteArray original = "Preamp: -5 dB\r\n";
+		folder.write("config.txt", original);
+		load(config);
+		for (const QString name : { "config", "Config.TXT", "./config" })
+		{
+			CAPTURE(name);
+			CHECK_FALSE(config.createNewProfile(name));
+		}
+		CHECK(folder.read("config.txt") == original);
+	}
+
 	SECTION("If config.txt can't be saved, only a profile file that was there before is kept")
 	{
 		folder.write("config.txt", "Preamp: -5 dB\r\n");
