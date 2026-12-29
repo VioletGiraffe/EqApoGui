@@ -3,6 +3,8 @@
 #include "SpectrumAnalyzer.h"
 #include "WasapiLoopbackCapture.h"
 
+#include <QString>
+
 #include <chrono>
 #include <optional>
 #include <vector>
@@ -14,7 +16,10 @@ class SpectrumSource final {
 public:
 	// Analyzes the audio since the previous call. fallSpeed: in dB per second.
 	// On failure the levels stay as they are, and later calls try again.
-	HRESULT update(double smoothingOctaves, double fallSpeed);
+	void update(double smoothingOctaves, double fallSpeed);
+
+	// Describes the failure of the last update() to the user, empty after a success
+	[[nodiscard]] const QString& errorText() const { return _errorText; }
 
 	// One level in dB for each of frequencies(), see SpectrumAnalyzer. Both are empty before the first successful update().
 	[[nodiscard]] const std::vector<double>& levels() const { return _levels; }
@@ -28,4 +33,5 @@ private:
 	std::vector<double> _levels;
 	std::vector<double> _frequencies;
 	std::chrono::steady_clock::time_point _lastUpdateTime;
+	QString _errorText;
 };

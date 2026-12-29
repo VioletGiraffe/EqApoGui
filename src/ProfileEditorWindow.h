@@ -2,17 +2,22 @@
 
 #include "Filter.h"
 #include "FrequencyResponseWidget.h"
+#include "spectrum/SpectrumSource.h"
 
 #include <QByteArray>
 #include <QMainWindow>
 
+#include <optional>
 #include <vector>
 
 class QCheckBox;
 class QDoubleSpinBox;
 class QPushButton;
 class QScrollArea;
+class QTimer;
 class QVBoxLayout;
+class QWidget;
+class SpectrumControls;
 
 struct ProfileData;
 
@@ -29,9 +34,12 @@ private slots:
 	void addFilter();
 	void saveProfile();
 	void onFilterChanged();
+	void updateSpectrum();
 
 private:
 	void rebuildFilterUI();
+	QWidget* createSpectrumControls();
+	void setSpectrumVisible(bool visible);
 	void createFilterWidget(QVBoxLayout* layout, IFilter* filter, int index);
 
 private:
@@ -42,4 +50,8 @@ private:
 	QScrollArea* _filterScrollArea = nullptr;
 	QVBoxLayout* _filterListLayout = nullptr;
 	FrequencyResponseWidget* _responseWidget = nullptr;
+
+	SpectrumControls* _spectrumControls = nullptr;
+	QTimer* _spectrumTimer = nullptr;
+	std::optional<SpectrumSource> _spectrumSource; // Exists only while the spectrum is visible: it captures audio all the time
 };

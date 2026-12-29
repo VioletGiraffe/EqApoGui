@@ -15,7 +15,7 @@ There are two kinds of files, with separate code for each:
 | `ProfileEditorWindow` | Editor of one profile. Saves only on request. |
 | `ProfileParser` | Profile text to filter objects and back. Also parses the `Preamp:` line for `EqApoConfig`. |
 | `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
-| `FrequencyResponseWidget` | Draws that response for a profile. |
+| `FrequencyResponseWidget` | Draws that response for a profile, and the spectrum behind it. |
 | `ConfigFile` | Reading, hashing and saving a file and commenting out a line, used for both kinds. |
 | `OutputDevice` | Access to the output devices of Windows: the default one, and the sample rate of the one that a `Device:` line selects. |
 | `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. |
@@ -54,9 +54,13 @@ There are two kinds of files, with separate code for each:
 
 ## Spectrum
 
-A separate window, opened with the "Spectrum" button. On a timer, `SpectrumWidget` updates its `SpectrumSource` and draws the levels. The source puts the captured audio into the ring buffer of `SpectrumAnalyzer`. A level rises at once and falls at a constant speed. The fall speed and the smoothing are saved with `QSettings`. The window is temporary, see `backlog.md`.
+The profile editor draws the spectrum behind the response curve. A separate window, opened with the "Spectrum" button, draws it alone. That one is temporary, see `backlog.md`. Both update their own `SpectrumSource` on a timer and draw its levels. The source puts the captured audio into the ring buffer of `SpectrumAnalyzer`. A level rises at once and falls at a constant speed. All settings are saved with `QSettings`.
 
-The captured audio includes the effect of E-APO: measured on one device, where E-APO is installed as SFX/EFX.
+The captured audio includes the effect of E-APO: measured on one device, where E-APO is installed as SFX/EFX. Unsaved changes in the editor are not in it. The spectrum always shows the default output device, even if the `Device:` line above the profile selects another one.
+
+`FrequencyResponseWidget` draws the spectrum in one of two ways:
+- **With its own dB scale**, from -90 dB to full scale, without numbers.
+- **Matched to the scale of the curve:** the same dB per pixel, so a change of the curve and its effect on the spectrum have the same height. The recent peak is kept near the top, and only the loudest part is visible.
 
 `SpectrumAnalyzer` runs three FFTs of different lengths over the most recent audio, each for one part of the frequency axis:
 

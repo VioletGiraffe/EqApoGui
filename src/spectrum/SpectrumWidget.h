@@ -2,7 +2,6 @@
 
 #include "SpectrumSource.h"
 
-#include <QString>
 #include <QWidget>
 
 class SpectrumControls;
@@ -21,5 +20,4 @@ private:
 private:
 	SpectrumControls* _controls = nullptr; // At the top, the spectrum is drawn below it
 	SpectrumSource _source;
-	QString _errorText; // Shown instead of the spectrum if it is not empty
 };

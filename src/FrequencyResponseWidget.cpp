@@ -1,11 +1,15 @@
 #include "FrequencyResponseWidget.h"
 
+#include <QColor>
 #include <QPainter>
 #include <QPen>
+#include <QPolygonF>
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
+#include <iterator>
 
 inline constexpr int MarginLeft = 40;
 inline constexpr int MarginRight = 5;
@@ -13,6 +17,21 @@ inline constexpr int MarginTop = 5;
 inline constexpr int MarginBottom = 25;
 
 inline constexpr double MinRangeDb = 6.0; // The smallest height of the dB axis
+
+// The look of the spectrum
+inline constexpr QColor SpectrumLineColor{ 90, 180, 120 };
+inline constexpr QColor SpectrumFillColor{ 90, 180, 120, 60 };
+inline constexpr double SpectrumLineWidth = 1.0;
+// Its own scale
+inline constexpr double SpectrumMinDb = -90.0;
+inline constexpr double SpectrumMaxDb = 0.0;
+// Matched to the scale of the curve
+inline constexpr double SpectrumPeakMarginDb = 2.0; // From the recent peak to the top
+// The time in which the recent peak covers 63% of the way to the actual one.
+// Rising is faster: until the recent peak has caught up with louder sound, the top of the spectrum is cut off.
+inline constexpr double SpectrumPeakRiseSeconds = 0.5;
+inline constexpr double SpectrumPeakFallSeconds = 3.0;
+inline constexpr double SpectrumQuietDb = -70.0; // The recent peak doesn't follow quieter sound, otherwise silence would be magnified
 
 // Generate logarithmically-spaced frequencies from 20 Hz to 20 kHz
 inline void generateLogFrequencies(std::vector<double>& frequencies, size_t numPoints)
@@ -64,6 +83,41 @@ void FrequencyResponseWidget::setSampleRate(double sampleRate)
 	_sampleRate = sampleRate;
 	if (_frequencies.size() > 1) // before the first paint there is no response to recalculate yet
 		updateResponse();
+}
+
+void FrequencyResponseWidget::setSpectrum(const std::vector<double>& frequencies, const std::vector<double>& levels)
+{
+	assert(frequencies.size() == levels.size());
+
+	_spectrumFrequencies = frequencies;
+	_spectrumLevels = levels;
+
+	const auto now = std::chrono::steady_clock::now();
+	if (const double peak = levels.empty() ? SpectrumMinDb : std::ranges::max(levels); peak > SpectrumQuietDb)
+	{
+		const double elapsedSeconds = std::chrono::duration<double>(now - _lastSpectrumTime).count();
+		const double recentPeak = _spectrumPeak.value_or(peak);
+		const double followSeconds = peak > recentPeak ? SpectrumPeakRiseSeconds : SpectrumPeakFallSeconds;
+		_spectrumPeak = std::lerp(recentPeak, peak, 1.0 - std::exp(-elapsedSeconds / followSeconds));
+	}
+	_lastSpectrumTime = now;
+
+	update();
+}
+
+void FrequencyResponseWidget::setSpectrumMessage(const QString& message)
+{
+	if (message == _spectrumMessage)
+		return;
+
+	_spectrumMessage = message;
+	update();
+}
+
+void FrequencyResponseWidget::setSpectrumScaleMatched(bool matched)
+{
+	_spectrumScaleMatched = matched;
+	update();
 }
 
 void FrequencyResponseWidget::updateResponse()
@@ -123,8 +177,49 @@ void FrequencyResponseWidget::paintEvent(QPaintEvent* /*event*/)
 		updateResponse();
 	}
 
+	drawSpectrum(painter);
 	drawGrid(painter);
 	drawResponse(painter);
+}
+
+void FrequencyResponseWidget::drawSpectrum(QPainter& p)
+{
+	const QRectF plotArea = QRectF{ rect() }.adjusted(MarginLeft, MarginTop, -MarginRight, -MarginBottom);
+
+	if (!_spectrumMessage.isEmpty())
+	{
+		p.setPen(Qt::gray);
+		p.drawText(plotArea.adjusted(5, 3, -5, -3), Qt::AlignTop | Qt::AlignRight, _spectrumMessage);
+	}
+
+	if (_spectrumLevels.empty())
+		return;
+
+	double minDb = SpectrumMinDb;
+	double maxDb = SpectrumMaxDb;
+	if (_spectrumScaleMatched)
+	{
+		maxDb = _spectrumPeak.value_or(SpectrumMaxDb) + SpectrumPeakMarginDb;
+		minDb = maxDb - (_maxDb - _minDb);
+	}
+
+	QPolygonF line;
+	line.reserve(std::ssize(_spectrumLevels) + 2);
+	for (size_t i = 0; i < _spectrumLevels.size(); ++i)
+	{
+		const double level = std::clamp(_spectrumLevels[i], minDb, maxDb);
+		line.emplace_back(plotArea.left() + freqToX(_spectrumFrequencies[i]) * plotArea.width(), plotArea.top() + dbToY(level, minDb, maxDb) * plotArea.height());
+	}
+
+	p.setPen(QPen(SpectrumLineColor, SpectrumLineWidth));
+	p.drawPolyline(line);
+
+	line.emplace_back(line.back().x(), plotArea.bottom());
+	line.emplace_back(line.front().x(), plotArea.bottom());
+	p.setPen(Qt::NoPen);
+	p.setBrush(SpectrumFillColor);
+	p.drawPolygon(line);
+	p.setBrush(Qt::NoBrush);
 }
 
 void FrequencyResponseWidget::drawGrid(QPainter& painter)

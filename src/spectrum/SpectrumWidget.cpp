@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <vector>
 
 inline constexpr double MinFreq = SpectrumAnalyzer::MinFrequency;
@@ -37,9 +36,7 @@ SpectrumWidget::SpectrumWidget(QWidget* parent) : QWidget(parent)
 
 void SpectrumWidget::updateSpectrum()
 {
-	const HRESULT hr = _source.update(_controls->smoothingOctaves(), _controls->fallSpeed());
-	_errorText = FAILED(hr) ? QString("Can't capture audio (error 0x%1), trying again...").arg((uint32_t)hr, 8, 16, QChar('0')) : QString{};
-
+	_source.update(_controls->smoothingOctaves(), _controls->fallSpeed());
 	update();
 }
 
@@ -49,10 +46,10 @@ void SpectrumWidget::paintEvent(QPaintEvent* /*event*/)
 	const QRect plotArea = rect().adjusted(0, _controls->height(), 0, 0);
 	p.fillRect(plotArea, QColor(20, 20, 30));
 
-	if (!_errorText.isEmpty())
+	if (!_source.errorText().isEmpty())
 	{
 		p.setPen(Qt::white);
-		p.drawText(plotArea, Qt::AlignCenter, _errorText);
+		p.drawText(plotArea, Qt::AlignCenter, _source.errorText());
 		return;
 	}
 

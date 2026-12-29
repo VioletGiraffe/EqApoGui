@@ -2,6 +2,7 @@
 #include "ConfigFile.h"
 #include "OutputDevice.h"
 #include "ProfileParser.h"
+#include "spectrum/SpectrumControls.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -10,9 +11,11 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLayout>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSettings>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
@@ -20,6 +23,9 @@
 
 #include <cstdint>
 #include <utility>
+
+inline constexpr auto SpectrumVisibleKey = "spectrum/visibleInEditor";
+inline constexpr auto SpectrumScaleMatchedKey = "spectrum/scaleMatched";
 
 void ProfileEditorWindow::openProfile(const QString& profilePath, const QString& devicePattern, QWidget* parent)
 {
@@ -70,7 +76,13 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	_responseWidget->setMinimumHeight(200);
 	_responseWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-	mainSplitter->addWidget(_responseWidget);
+	auto* plotContainer = new QWidget(this);
+	auto* plotLayout = new QVBoxLayout(plotContainer);
+	plotLayout->setContentsMargins(0, 0, 0, 0);
+	plotLayout->setSpacing(0);
+	plotLayout->addWidget(_responseWidget, 1);
+	plotLayout->addWidget(createSpectrumControls());
+	mainSplitter->addWidget(plotContainer);
 
 	// Filters group (middle section)
 	QWidget* filtersContainer = new QWidget(this);
@@ -306,6 +318,74 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 
 	boxLayout->addStretch();
 	layout->addWidget(filterBox);
+}
+
+QWidget* ProfileEditorWindow::createSpectrumControls()
+{
+	auto* container = new QWidget(this);
+	auto* layout = new QHBoxLayout(container);
+	layout->setContentsMargins(5, 2, 5, 2);
+
+	const QSettings settings;
+	auto* visibleCheck = new QCheckBox("Spectrum", container);
+	visibleCheck->setToolTip("Shows what the default output device is playing, with the saved filters applied");
+	visibleCheck->setChecked(settings.value(SpectrumVisibleKey, true).toBool());
+	auto* matchScaleCheck = new QCheckBox("Match scale", container);
+	matchScaleCheck->setToolTip("The spectrum has as many dB per pixel as the curve, and only its loudest part is visible");
+	matchScaleCheck->setChecked(settings.value(SpectrumScaleMatchedKey, false).toBool());
+	_spectrumControls = new SpectrumControls(container);
+	_spectrumControls->layout()->setContentsMargins(0, 0, 0, 0);
+
+	layout->addWidget(visibleCheck);
+	layout->addWidget(matchScaleCheck);
+	layout->addWidget(_spectrumControls, 1);
+
+	_spectrumTimer = new QTimer(this);
+	_spectrumTimer->setInterval(33);
+	connect(_spectrumTimer, &QTimer::timeout, this, &ProfileEditorWindow::updateSpectrum);
+
+	connect(visibleCheck, &QCheckBox::toggled, matchScaleCheck, &QWidget::setEnabled);
+	connect(visibleCheck, &QCheckBox::toggled, this, [this](bool checked) {
+		QSettings{}.setValue(SpectrumVisibleKey, checked);
+		setSpectrumVisible(checked);
+	});
+	connect(matchScaleCheck, &QCheckBox::toggled, this, [this](bool checked) {
+		QSettings{}.setValue(SpectrumScaleMatchedKey, checked);
+		_responseWidget->setSpectrumScaleMatched(checked);
+	});
+
+	matchScaleCheck->setEnabled(visibleCheck->isChecked());
+	_responseWidget->setSpectrumScaleMatched(matchScaleCheck->isChecked());
+	setSpectrumVisible(visibleCheck->isChecked());
+	return container;
+}
+
+void ProfileEditorWindow::setSpectrumVisible(bool visible)
+{
+	_spectrumControls->setEnabled(visible);
+	if (visible)
+	{
+		_spectrumSource.emplace();
+		_spectrumTimer->start();
+	}
+	else
+	{
+		_spectrumTimer->stop();
+		_spectrumSource.reset();
+		_responseWidget->setSpectrum({}, {});
+		_responseWidget->setSpectrumMessage({});
+	}
+}
+
+void ProfileEditorWindow::updateSpectrum()
+{
+	_spectrumSource->update(_spectrumControls->smoothingOctaves(), _spectrumControls->fallSpeed());
+
+	_responseWidget->setSpectrumMessage(_spectrumSource->errorText());
+	if (_spectrumSource->errorText().isEmpty())
+		_responseWidget->setSpectrum(_spectrumSource->frequencies(), _spectrumSource->levels());
+	else
+		_responseWidget->setSpectrum({}, {});
 }
 
 void ProfileEditorWindow::addFilter()

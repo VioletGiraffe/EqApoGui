@@ -25,6 +25,7 @@ SpectrumControls::SpectrumControls(QWidget* parent) : QWidget(parent)
 		auto* slider = new QSlider(Qt::Horizontal, this);
 		slider->setRange(min, max);
 		slider->setValue(value);
+		slider->setMinimumWidth(50);
 
 		auto* valueLabel = new QLabel(valueText(slider->value()), this);
 		valueLabel->setMinimumWidth(valueLabel->fontMetrics().horizontalAdvance("1/24 octave "));

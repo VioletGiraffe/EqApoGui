@@ -480,7 +480,7 @@ TEST_CASE("Lines without an effect are read-only in the profile editor", "[windo
 	REQUIRE(openedEditor(parent));
 	CHECK(messageBoxes.takeMessages().isEmpty());
 	CHECK(openedEditor(parent)->findChildren<QGroupBox*>().size() == 5); // Blank lines are not shown
-	CHECK(openedEditor(parent)->findChildren<QCheckBox*>().size() == 2); // The preamp and the peaking filter
+	CHECK(openedEditor(parent)->findChild<QScrollArea*>()->findChildren<QCheckBox*>().size() == 2); // The preamp and the peaking filter
 }
 
 TEST_CASE("Saving in the profile editor", "[window]")
@@ -595,4 +595,51 @@ TEST_CASE("The spectrum window remembers its settings", "[window]")
 	QSettings{}.setValue("spectrum/fallSpeed", 5000);
 	QSettings{}.setValue("spectrum/smoothing", 7);
 	CHECK(sliderValues(SpectrumWidget{}) == std::vector{ 200, 1 });
+}
+
+TEST_CASE("The profile editor remembers whether it shows the spectrum", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("profile.txt", ProfileContents);
+	QSettings{}.clear();
+	QWidget parent;
+
+	const auto openEditor = [&] {
+		ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
+		REQUIRE(openedEditor(parent));
+	};
+	const auto checkBox = [&](const QString& text) -> QCheckBox& {
+		for (QCheckBox* box : openedEditor(parent)->findChildren<QCheckBox*>())
+		{
+			if (box->text() == text)
+				return *box;
+		}
+		FAIL("No check box " << text.toStdString());
+		std::unreachable();
+	};
+	const auto slider = [&]() -> QSlider& { return *openedEditor(parent)->findChild<QSlider*>(); };
+
+	openEditor();
+	CHECK(checkBox("Spectrum").isChecked());
+	CHECK_FALSE(checkBox("Match scale").isChecked());
+	CHECK(slider().isEnabled());
+	checkBox("Match scale").click();
+	QTest::qWait(100); // Several updates, without an output device too
+
+	checkBox("Spectrum").click();
+	CHECK_FALSE(checkBox("Match scale").isEnabled());
+	CHECK_FALSE(slider().isEnabled());
+	QTest::qWait(50);
+	clickPushButton(*openedEditor(parent), "Cancel");
+
+	openEditor();
+	CHECK_FALSE(checkBox("Spectrum").isChecked());
+	CHECK(checkBox("Match scale").isChecked());
+	CHECK_FALSE(checkBox("Match scale").isEnabled());
+	CHECK_FALSE(slider().isEnabled());
+
+	checkBox("Spectrum").click();
+	CHECK(checkBox("Match scale").isEnabled());
+	CHECK(slider().isEnabled());
+	QTest::qWait(50);
 }

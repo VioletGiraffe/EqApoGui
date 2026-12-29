@@ -1,11 +1,16 @@
 #include "SpectrumSource.h"
 
 #include <algorithm>
+#include <cstdint>
 
-HRESULT SpectrumSource::update(double smoothingOctaves, double fallSpeed)
+void SpectrumSource::update(double smoothingOctaves, double fallSpeed)
 {
 	if (const HRESULT hr = _capture.readNewAudio(_samples); FAILED(hr))
-		return hr;
+	{
+		_errorText = QString("Can't capture audio (error 0x%1), trying again...").arg((uint32_t)hr, 8, 16, QChar('0'));
+		return;
+	}
+	_errorText.clear();
 
 	if (!_analyzer || _analyzer->sampleRate() != _capture.sampleRate() || _analyzer->channelCount() != _capture.channelCount())
 	{
@@ -22,6 +27,4 @@ HRESULT SpectrumSource::update(double smoothingOctaves, double fallSpeed)
 	_lastUpdateTime = now;
 	for (size_t i = 0; i < _levels.size(); ++i)
 		_levels[i] = std::max(currentLevels[i], _levels[i] - maxFall);
-
-	return S_OK;
 }

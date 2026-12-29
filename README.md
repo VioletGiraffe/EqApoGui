@@ -6,6 +6,7 @@ A lightweight desktop application for managing Equalizer APO (E-APO) configurati
 - Displays all profiles included in the current E-APO config (config.txt file).
 - Allows enabling one profile and switching between them in a single click. If the config has `Device:` or `Channel:` lines, every such section has its own active profile.
 - Combines several profiles with Ctrl+click: E-APO applies all active ones.
+- Shows the spectrum of what is playing behind the response curve while you edit a profile.
 - Allows quick adjustment for the global preamp. 
 - Immediately applies changes when you make them.
 - Lets you create a new EQ profile with a single click.
