@@ -17,7 +17,7 @@ There are two kinds of files, with separate code for each:
 | `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
 | `FrequencyResponseWidget` | Draws that response for a profile. |
 | `ConfigFile` | Reading, hashing and saving a file and commenting out a line, used for both kinds. |
-| `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Also reports that device's sample rate. |
+| `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. Also reports that device's sample rate. |
 | `spectrum/SpectrumAnalyzer`, `spectrum/SpectrumWidget` | Prototype of a real-time spectrum, see below. |
 
 `3rdparty/kissfft` is the FFT library. The app itself uses no code from the submodules. Everything runs on the UI thread.

@@ -1,55 +1,62 @@
 #pragma once
 
 #include <Windows.h>
-#include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <wrl/client.h>
+
+#include <chrono>
+#include <cstdint>
+#include <string>
 #include <vector>
-#include <functional>
 
-// Link with: Ole32.lib
-
-class WasapiLoopbackCapture {
+// Initializes COM on the current thread for as long as the object exists
+class ComInitializer final {
 public:
-	WasapiLoopbackCapture();
-	~WasapiLoopbackCapture();
+	ComInitializer();
+	~ComInitializer();
 
-	// Initialize the capture device
-	HRESULT Initialize();
-
-	// Start/stop capture
-	HRESULT Start();
-	HRESULT Stop();
-
-	// Call this regularly (e.g., in your message loop or timer)
-	// Returns audio data as float samples in range [-1.0, 1.0]
-	HRESULT ProcessAudio(std::vector<float>& outSamples);
-
-	// Get audio format info
-	UINT32 GetSampleRate() const { return m_sampleRate; }
-	UINT32 GetChannelCount() const { return m_channels; }
-
-	// Sample rate of the default render device's shared-mode mix format (the rate E-APO processes at), 0 on failure
-	static UINT32 GetDefaultDeviceSampleRate();
-
-	// Set callback for when audio is captured
-	void SetAudioCallback(std::function<void(const float*, UINT32)> callback) {
-		m_audioCallback = callback;
-	}
+	ComInitializer(const ComInitializer&) = delete;
+	ComInitializer& operator=(const ComInitializer&) = delete;
 
 private:
-	void Cleanup();
-	HRESULT ConvertToFloat(BYTE* data, UINT32 numFrames, std::vector<float>& outSamples);
+	const HRESULT _result;
+};
 
-	IMMDeviceEnumerator* m_deviceEnumerator;
-	IMMDevice* m_device;
-	IAudioClient* m_audioClient;
-	IAudioCaptureClient* m_captureClient;
-	WAVEFORMATEX* m_waveFormat;
+// Captures what the default output device plays.
+// Silence fills the time when nothing plays: Windows delivers no data then.
+// Follows a change of the default device or of its format.
+// Not exact in time: a pause is shortened if the same call also returns audio, and time without a connection is skipped.
+class WasapiLoopbackCapture final {
+public:
+	// Replaces the contents of samples with the interleaved audio since the previous call, full scale is 1.0.
+	// The first call connects to the device. After a failure, later calls connect again: the next one if possible, then once per second.
+	HRESULT readNewAudio(std::vector<float>& samples);
 
-	UINT32 m_sampleRate;
-	UINT32 m_channels;
-	UINT32 m_bitsPerSample;
+	// Format of the last audio read. Can change with every successful readNewAudio().
+	[[nodiscard]] uint32_t sampleRate() const { return _sampleRate; }
+	[[nodiscard]] uint32_t channelCount() const { return _channelCount; }
 
-	std::function<void(const float*, UINT32)> m_audioCallback;
-	bool m_isCapturing;
+	// Sample rate of the default output device's shared-mode mix format (the rate E-APO processes at), 0 on failure
+	[[nodiscard]] static uint32_t defaultDeviceSampleRate();
+
+private:
+	using Clock = std::chrono::steady_clock;
+
+	HRESULT connectTo(IMMDevice& device);
+	HRESULT readPackets(std::vector<float>& samples);
+
+private:
+	ComInitializer _com; // Must be the first member: COM has to outlive the pointers below
+	Microsoft::WRL::ComPtr<IAudioClient> _audioClient;
+	Microsoft::WRL::ComPtr<IAudioCaptureClient> _captureClient;
+
+	std::wstring _deviceId;
+	uint32_t _sampleRate = 0;
+	uint32_t _channelCount = 0;
+
+	HRESULT _status = AUDCLNT_E_NOT_INITIALIZED; // Of the connection. The clients are only used if it is a success code.
+	Clock::time_point _lastDeviceCheck;
+	Clock::time_point _lastPacketTime;
+	Clock::time_point _filledUntil; // The audio returned so far, including silence, ends here
 };

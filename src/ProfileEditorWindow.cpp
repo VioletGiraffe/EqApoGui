@@ -17,6 +17,7 @@
 #include <QSplitter>
 #include <QVBoxLayout>
 
+#include <cstdint>
 #include <utility>
 
 void ProfileEditorWindow::openProfile(const QString& profilePath, QWidget* parent)
@@ -54,7 +55,7 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, ProfileData
 	// Frequency response widget at the top
 	_responseWidget = new FrequencyResponseWidget(this);
 	// E-APO computes filter coefficients at the render device's rate, so the drawn curve must too
-	if (const UINT32 deviceSampleRate = WasapiLoopbackCapture::GetDefaultDeviceSampleRate(); deviceSampleRate != 0)
+	if (const uint32_t deviceSampleRate = WasapiLoopbackCapture::defaultDeviceSampleRate(); deviceSampleRate != 0)
 		_responseWidget->setSampleRate(deviceSampleRate);
 	_responseWidget->setMinimumHeight(200);
 	_responseWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

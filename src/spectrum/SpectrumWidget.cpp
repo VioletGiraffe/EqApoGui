@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 inline constexpr double MinFreq = 15.0;
 inline constexpr double MaxFreq = 20000.0;
@@ -19,22 +20,7 @@ SpectrumWidget::SpectrumWidget(QWidget* parent) : QWidget(parent)
 	setWindowTitle("Audio Spectrum (WIP)");
 	resize(900, 400);
 
-	if (FAILED(_capture.Initialize()))
-	{
-		_errorText = "Failed to initialize WASAPI loopback capture";
-		return;
-	}
-
-	const int sampleRate = (int)_capture.GetSampleRate();
-	_analyzer.SetSampleRate(sampleRate);
-	_analyzer.SetFftSize(SpectrumAnalyzer::ChooseFftSize(sampleRate));
 	_displayDb.assign(_analyzer.GetBinCount(), (float)MinDb);
-
-	if (FAILED(_capture.Start()))
-	{
-		_errorText = "Failed to start audio capture";
-		return;
-	}
 
 	QTimer* timer = new QTimer(this);
 	connect(timer, &QTimer::timeout, this, &SpectrumWidget::updateSpectrum);
@@ -43,8 +29,22 @@ SpectrumWidget::SpectrumWidget(QWidget* parent) : QWidget(parent)
 
 void SpectrumWidget::updateSpectrum()
 {
-	if (SUCCEEDED(_capture.ProcessAudio(_chunk)) && !_chunk.empty())
-		_analyzer.PushSamples(_chunk.data(), (int)_chunk.size(), (int)_capture.GetChannelCount());
+	if (const HRESULT hr = _capture.readNewAudio(_chunk); FAILED(hr))
+	{
+		_errorText = QString("Can't capture audio (error 0x%1), trying again...").arg((uint32_t)hr, 8, 16, QChar('0'));
+		update();
+		return;
+	}
+	_errorText.clear();
+
+	if (const int sampleRate = (int)_capture.sampleRate(); sampleRate != _analyzer.GetSampleRate())
+	{
+		_analyzer.SetSampleRate(sampleRate);
+		_analyzer.SetFftSize(SpectrumAnalyzer::ChooseFftSize(sampleRate));
+		_displayDb.assign(_analyzer.GetBinCount(), (float)MinDb);
+	}
+
+	_analyzer.PushSamples(_chunk.data(), (int)_chunk.size(), (int)_capture.channelCount());
 
 	const std::vector<float>& spectrumDb = _analyzer.ComputeSpectrumDb();
 

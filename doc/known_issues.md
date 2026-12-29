@@ -14,15 +14,10 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **`Stage:` and `If:` lines in `config.txt` don't start a section.** Profiles separated only by them share one choice.
 - **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
 - **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.
-- **The spectrum code is not reviewed**, because it is a prototype.
+- **`SpectrumAnalyzer` and `SpectrumWidget` are not reviewed**, because they are a prototype.
 
 ## Open
 
 **Wrong result**
 - The response curve uses the sample rate of the default output device, even if E-APO runs on another device with a different rate. (`ProfileEditorWindow`)
 - Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)
-
-**Spectrum**
-- The display freezes when playback stops: Windows delivers no data then, and the last samples are analyzed again and again.
-- Audio may be lost, not confirmed: the capture buffer holds 22 ms on the tested device, and it is read every 33 ms.
-- The display stops when the output device is changed or unplugged, not confirmed: capturing stays on the old device. (`WasapiLoopbackCapture`)
