@@ -9,15 +9,6 @@
 #include <algorithm>
 #include <cassert>
 
-// Comments the line out or uncomments it. Requires that the line isn't in the requested state yet.
-static void setLineCommented(QByteArray& line, bool commented)
-{
-	if (commented)
-		line.prepend('#');
-	else
-		line = line.trimmed().mid(1).trimmed();
-}
-
 EqApoConfig::EqApoConfig(const QString& configFolder) : _configFolder(configFolder)
 {
 }

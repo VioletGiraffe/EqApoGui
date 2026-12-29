@@ -158,24 +158,14 @@ BiquadCoefficients BiquadFilter::coefficients(double sampleRate) const
 	return {};
 }
 
-QString CommentLine::toConfigLine() const
+QString TextLine::toConfigLine() const
 {
 	return _text;
 }
 
-QString CommentLine::displayName() const
+QString TextLine::displayName() const
 {
-	return "# " + _text;
-}
-
-QString IgnoredLine::toConfigLine() const
-{
-	return _text;
-}
-
-QString IgnoredLine::displayName() const
-{
-	return "[Ignored] " + _text;
+	return _text.isEmpty() || _text.startsWith('#') ? _text : "[Ignored] " + _text;
 }
 
 std::vector<double> calculateFrequencyResponse(
@@ -202,7 +192,7 @@ std::vector<double> calculateFrequencyResponse(
 			for (size_t i = 0; i < frequencies.size(); ++i)
 				response[i] += coef.gainDbAt(frequencies[i], sampleRate);
 		}
-		// Comments and ignored lines contribute nothing
+		// Text lines contribute nothing
 	}
 
 	return response;

@@ -1,7 +1,6 @@
 #include "ProfileParser.h"
 #include "ConfigFile.h"
 
-#include <QTextStream>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -29,6 +28,13 @@ static double parseFrequency(QString text)
 	return ok ? frequency : -1.0;
 }
 
+// Like E-APO: a line that isn't valid UTF-8 is read in the ANSI encoding of the system
+static QString decodeLine(const QByteArray& line)
+{
+	const QString text = QString::fromUtf8(line);
+	return text.contains(QChar::ReplacementCharacter) ? QString::fromLocal8Bit(line) : text;
+}
+
 // E-APO skips every line that isn't a command, and every filter that isn't ON
 static bool isIgnoredByEapo(const QString& line)
 {
@@ -54,45 +60,47 @@ static bool isIgnoredByEapo(const QString& line)
 
 std::expected<ProfileData, QString> ProfileParser::parseProfile(const QString& filePath)
 {
-	const auto contents = readConfigFile(filePath);
+	auto contents = readConfigFile(filePath);
 	if (!contents)
 		return std::unexpected(contents.error());
 
-	QTextStream in(*contents);
-	in.setEncoding(QStringConverter::Utf8);
-
 	ProfileData data;
 	data.fileHash = configFileHash(*contents);
-	QString line;
+	if (contents->isEmpty())
+		return data;
 
-	while (in.readLineInto(&line))
+	if (contents->endsWith('\n'))
+		contents->chop(1);
+
+	for (QByteArray& line : contents->split('\n'))
 	{
-		line = line.trimmed();
-		if (line.isEmpty())
-			continue;
+		while (line.endsWith('\r'))
+			line.chop(1);
 
-		auto filterResult = parseLine(line);
-		if (!filterResult.has_value())
-			return std::unexpected(filterResult.error());
+		auto filter = parseLine(line);
+		if (!filter)
+			return std::unexpected(filter.error());
 
-		data.filters.push_back(std::move(*filterResult));
+		(*filter)->loadedLine = { .text = line, .configLine = (*filter)->toConfigLine(), .enabled = (*filter)->isEnabled() };
+		data.filters.push_back(std::move(*filter));
 	}
 
 	return data;
 }
 
-std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QString& line)
+std::expected<FilterUniquePtr, QString> ProfileParser::parseLine(const QByteArray& rawLine)
 {
-	QString trimmedLine = line.trimmed();
-	bool isCommented = trimmedLine.startsWith("#");
-	QString cleanLine = isCommented ? trimmedLine.mid(1).trimmed() : trimmedLine;
+	const QString line = decodeLine(rawLine).trimmed();
+	if (rawLine.startsWith("\xEF\xBB\xBF")) // E-APO takes a byte order mark for a part of the command and doesn't recognize it
+		return std::make_unique<TextLine>(line);
+
+	const bool isCommented = line.startsWith("#");
+	const QString cleanLine = isCommented ? line.mid(1).trimmed() : line;
 
 	// A line that isn't a valid preamp or supported filter is kept as text, unless it can affect the sound: the curve would be wrong without it
 	const auto errorOrText = [&](QString&& message) -> std::expected<FilterUniquePtr, QString> {
-		if (isCommented)
-			return std::make_unique<CommentLine>(cleanLine);
-		if (isIgnoredByEapo(cleanLine))
-			return std::make_unique<IgnoredLine>(cleanLine);
+		if (isCommented || isIgnoredByEapo(cleanLine))
+			return std::make_unique<TextLine>(line);
 		return std::unexpected(std::move(message));
 	};
 
@@ -201,17 +209,39 @@ ProfileParser::PreampLine ProfileParser::parsePreampLine(const QString& cleanLin
 	return { .isPreampLine = true, .gain = ok ? std::optional(gain) : std::nullopt };
 }
 
+static QByteArray lineToSave(const IFilter& filter)
+{
+	const QString configLine = filter.toConfigLine();
+	const auto& loadedLine = filter.loadedLine;
+	if (!loadedLine || configLine != loadedLine->configLine)
+		return (filter.isEnabled() ? "" : "# ") + configLine.toUtf8();
+
+	QByteArray line = loadedLine->text;
+	if (filter.isEnabled() == loadedLine->enabled)
+		return line;
+
+	if (!filter.isEnabled())
+	{
+		setLineCommented(line, true);
+		return line;
+	}
+
+	// The line was commented out, OFF, or both
+	if (decodeLine(line).trimmed().startsWith('#')) // Decoded, because there can be a no-break space before the '#'
+		setLineCommented(line, false);
+
+	const qsizetype parametersStart = line.indexOf(':') + 1;
+	const QByteArray parameters = line.sliced(parametersStart).trimmed();
+	if (parameters.startsWith("OFF"))
+		line = line.first(parametersStart) + " ON" + parameters.sliced(3);
+	return line;
+}
+
 std::expected<void, QString> ProfileParser::saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters)
 {
 	QByteArray contents;
 	for (const auto& filter : filters)
-	{
-		// Add comment prefix if filter is disabled
-		if (!filter->isEnabled())
-			contents += "# ";
-
-		contents += filter->toConfigLine().toUtf8() + "\r\n";
-	}
+		contents += lineToSave(*filter) + "\r\n";
 
 	return saveConfigFile(filePath, contents);
 }

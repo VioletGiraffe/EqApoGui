@@ -129,6 +129,9 @@ void ProfileEditorWindow::rebuildFilterUI()
 	// Create widgets for each filter
 	for (size_t i = 0; i < _filters.size(); ++i)
 	{
+		if (_filters[i]->displayName().isEmpty()) // Blank line
+			continue;
+
 		createFilterWidget(_filterListLayout, _filters[i].get(), static_cast<int>(i));
 	}
 }
@@ -143,7 +146,7 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 	auto* preamp = dynamic_cast<PreampFilter*>(filter);
 	auto* biquad = dynamic_cast<BiquadFilter*>(filter);
 
-	// Comments and ignored lines are read-only text, no enable checkbox
+	// Lines without an effect are read-only text, no enable checkbox
 	if (!preamp && !biquad)
 	{
 		QLabel* label = new QLabel(filterBox);

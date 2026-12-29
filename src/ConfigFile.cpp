@@ -28,6 +28,14 @@ QByteArray configFileHash(const QByteArray& contents)
 	return QCryptographicHash::hash(contents, QCryptographicHash::Sha256);
 }
 
+void setLineCommented(QByteArray& line, bool commented)
+{
+	if (commented)
+		line.prepend('#');
+	else
+		line = line.sliced(line.indexOf('#') + 1).trimmed();
+}
+
 std::expected<void, QString> saveConfigFile(const QString& filePath, const QByteArray& contents)
 {
 	// The file cannot be replaced while another program, such as E-APO, has it open: retries for a moment

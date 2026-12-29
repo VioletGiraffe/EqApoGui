@@ -20,7 +20,7 @@ public:
 	// Returns an error if a line that affects the sound is malformed or not supported
 	static std::expected<ProfileData, QString> parseProfile(const QString& filePath);
 
-	// Write filters back to profile file
+	// Writes the filters back to a profile file. Lines that were not changed since they were loaded keep their text.
 	static std::expected<void, QString> saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters);
 
 	// Preamp lines appear both in profile files and in the main config.txt - shared so both parse them identically.
@@ -32,5 +32,5 @@ public:
 	static PreampLine parsePreampLine(const QString& cleanLine);
 
 private:
-	static std::expected<FilterUniquePtr, QString> parseLine(const QString& line);
+	static std::expected<FilterUniquePtr, QString> parseLine(const QByteArray& rawLine);
 };

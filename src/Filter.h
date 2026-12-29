@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <memory>
+#include <optional>
 #include <vector>
 
 // Base filter interface
@@ -12,6 +14,14 @@ public:
 	virtual bool isEnabled() const = 0;
 	virtual void setEnabled(bool enabled) = 0;
 	virtual QString displayName() const = 0;
+
+	// The line of the profile file that this was loaded from, so that saving can keep the text of everything that wasn't changed
+	struct LoadedLine {
+		QByteArray text; // Raw bytes, because the file may contain text that isn't UTF-8
+		QString configLine; // toConfigLine() and isEnabled() right after loading
+		bool enabled;
+	};
+	std::optional<LoadedLine> loadedLine; // Empty for a new filter
 };
 
 // Preamp filter (global gain adjustment)
@@ -112,28 +122,14 @@ private:
 	bool _enabled = true;
 };
 
-// Active line without an effect in E-APO, such as a title or an unused filter (preserved verbatim)
-class IgnoredLine final : public IFilter {
+// Line without an effect in E-APO: a comment, a title, an unused filter or a blank line
+class TextLine final : public IFilter {
 public:
-	explicit IgnoredLine(const QString& text) : _text(text) {}
+	explicit TextLine(const QString& text) : _text(text) {}
 
 	QString toConfigLine() const override;
-	QString displayName() const override;
-	bool isEnabled() const override { return true; } // saveProfile would add a '#' prefix otherwise
-	void setEnabled(bool) override {}
-
-private:
-	QString _text;
-};
-
-// Comment line (preserved verbatim, never enabled; saveProfile re-adds the '#' prefix)
-class CommentLine final : public IFilter {
-public:
-	explicit CommentLine(const QString& text) : _text(text) {}
-
-	QString toConfigLine() const override;
-	QString displayName() const override;
-	bool isEnabled() const override { return false; }
+	QString displayName() const override; // Empty for a blank line
+	bool isEnabled() const override { return true; } // The '#' of a comment is a part of the text
 	void setEnabled(bool) override {}
 
 private:
