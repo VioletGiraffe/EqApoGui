@@ -16,6 +16,7 @@ build/
 Makefile
 Makefile.Debug
 Makefile.Release
+*_resource.rc
 .qmake.stash
 *.dmg
 .DS_Store

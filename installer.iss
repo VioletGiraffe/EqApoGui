@@ -1,13 +1,15 @@
 #define MyAppName "EqApoGui"
-#define MyAppVersion "1.0.0"
 #define MyAppPublisher "VioletGiraffe"
 #define MyAppExeName "EqApoGui.exe"
+; The version is edited in src\version.h; the exe gets it from there
+#define MyAppVersion GetVersionNumbersString(AddBackslash(SourcePath) + "build\installer\deploy\" + MyAppExeName)
 #define ShortcutName "Eq APO Profile Selector"
 
 [Setup]
 AppId={#MyAppName}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
@@ -15,7 +17,7 @@ AllowNoIcons=yes
 UsePreviousAppDir=yes
 OutputDir=.
 OutputBaseFilename=EqApoGuiSetup
-;SetupIconFile=icon.ico
+SetupIconFile=src\res\app-icon.ico
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
