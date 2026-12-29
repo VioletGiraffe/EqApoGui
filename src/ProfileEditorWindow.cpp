@@ -120,12 +120,20 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QStri
 	buttonLayout->addStretch();
 
 	QPushButton* saveButton = new QPushButton("Save", this);
-	connect(saveButton, &QPushButton::clicked, this, &ProfileEditorWindow::saveProfile);
+	connect(saveButton, &QPushButton::clicked, this, &ProfileEditorWindow::saveAndClose);
 	buttonLayout->addWidget(saveButton);
 
 	QPushButton* cancelButton = new QPushButton("Cancel", this);
 	connect(cancelButton, &QPushButton::clicked, this, &ProfileEditorWindow::close);
 	buttonLayout->addWidget(cancelButton);
+
+	_applyButton = new QPushButton("Apply", this);
+	_applyButton->setToolTip("Saves the changes and keeps the editor open");
+	_applyButton->setEnabled(false);
+	// A click leaves the focus in the edited field. Otherwise it would move on to a filter's check box when the button is disabled.
+	_applyButton->setFocusPolicy(Qt::TabFocus);
+	connect(_applyButton, &QPushButton::clicked, this, &ProfileEditorWindow::applyChanges);
+	buttonLayout->addWidget(_applyButton);
 
 	mainLayout->addLayout(buttonLayout);
 	setCentralWidget(central);
@@ -396,13 +404,13 @@ void ProfileEditorWindow::addFilter()
 	onFilterChanged();
 }
 
-void ProfileEditorWindow::saveProfile()
+bool ProfileEditorWindow::saveProfile()
 {
 	const auto contents = readConfigFile(_profilePath);
 	if (!contents && QFileInfo::exists(_profilePath)) // A deleted profile is created again: there are no changes to lose
 	{
 		QMessageBox::critical(this, "Error", "Failed to save profile:\n" + contents.error());
-		return;
+		return false;
 	}
 	if (contents && configFileHash(*contents) != _fileHash)
 	{
@@ -410,15 +418,30 @@ void ProfileEditorWindow::saveProfile()
 			"This profile was changed outside this program after it was opened here.\nOverwrite those changes?",
 			QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 		if (answer != QMessageBox::Yes)
-			return;
+			return false;
 	}
 
 	auto result = ProfileParser::saveProfile(_profilePath, _filters);
 	if (!result.has_value())
 	{
 		QMessageBox::critical(this, "Error", "Failed to save profile:\n" + result.error());
-		return;
+		return false;
 	}
+
+	_fileHash = std::move(*result);
+	_applyButton->setEnabled(false);
+	return true;
+}
+
+void ProfileEditorWindow::applyChanges()
+{
+	(void)saveProfile(); // No message on success: the disabled button shows it
+}
+
+void ProfileEditorWindow::saveAndClose()
+{
+	if (!saveProfile())
+		return;
 
 	QMessageBox::information(this, "Success", "Profile saved successfully!");
 	close();
@@ -426,5 +449,6 @@ void ProfileEditorWindow::saveProfile()
 
 void ProfileEditorWindow::onFilterChanged()
 {
+	_applyButton->setEnabled(true);
 	_responseWidget->updateResponse();
 }

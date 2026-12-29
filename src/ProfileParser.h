@@ -21,7 +21,8 @@ public:
 	static std::expected<ProfileData, QString> parseProfile(const QString& filePath);
 
 	// Writes the filters back to a profile file. Lines that were not changed since they were loaded keep their text.
-	static std::expected<void, QString> saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters);
+	// Returns the hash of the written contents, see configFileHash().
+	static std::expected<QByteArray, QString> saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters);
 
 	// Preamp lines appear both in profile files and in the main config.txt - shared so both parse them identically.
 	// isPreampLine: the line has the Preamp key; gain: empty if the value failed to parse.

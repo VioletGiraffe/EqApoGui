@@ -32,11 +32,13 @@ private:
 
 private slots:
 	void addFilter();
-	void saveProfile();
+	void applyChanges();
+	void saveAndClose();
 	void onFilterChanged();
 	void updateSpectrum();
 
 private:
+	[[nodiscard]] bool saveProfile(); // Reports a failure to the user
 	void rebuildFilterUI();
 	QWidget* createSpectrumControls();
 	void setSpectrumVisible(bool visible);
@@ -44,9 +46,10 @@ private:
 
 private:
 	const QString _profilePath;
-	const QByteArray _fileHash; // Hash of the profile file as it was loaded
+	QByteArray _fileHash; // Hash of the profile file as it was last loaded or saved
 	std::vector<FilterUniquePtr> _filters;
 
+	QPushButton* _applyButton = nullptr; // Enabled if there are unsaved changes
 	QScrollArea* _filterScrollArea = nullptr;
 	QVBoxLayout* _filterListLayout = nullptr;
 	FrequencyResponseWidget* _responseWidget = nullptr;

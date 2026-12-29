@@ -23,6 +23,7 @@
 #include <QTest>
 #include <QWidget>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -503,6 +504,46 @@ TEST_CASE("Saving in the profile editor", "[window]")
 		CHECK(messageBoxes.takeMessages() == QStringList{ "Profile saved successfully!" });
 		CHECK(folder.read("profile.txt") == editedProfile);
 		CHECK_FALSE(openedEditor(parent));
+	}
+
+	SECTION("Apply writes the changes and keeps the editor open")
+	{
+		const auto applyButton = [&]() -> QPushButton& {
+			const auto buttons = openedEditor(parent)->findChildren<QPushButton*>();
+			const auto button = std::ranges::find(buttons, "Apply", &QPushButton::text);
+			REQUIRE(button != buttons.end());
+			return **button;
+		};
+
+		openedEditor(parent)->activateWindow();
+		auto* preampSpin = openedEditor(parent)->findChild<QDoubleSpinBox*>();
+		preampSpin->setFocus();
+		CHECK(applyButton().isEnabled());
+		QTest::mouseClick(&applyButton(), Qt::LeftButton);
+		CHECK(openedEditor(parent)->focusWidget() == preampSpin); // To continue editing
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(folder.read("profile.txt") == editedProfile);
+		REQUIRE(openedEditor(parent));
+		CHECK_FALSE(applyButton().isEnabled());
+
+		// The editor's own changes are not reported as external ones, but later external changes are
+		openedEditor(parent)->findChild<QDoubleSpinBox*>()->setValue(-3.0);
+		CHECK(applyButton().isEnabled());
+		clickPushButton(*openedEditor(parent), "Apply");
+		CHECK(messageBoxes.takeMessages().isEmpty());
+		CHECK(folder.read("profile.txt") == ProfileContents);
+
+		folder.write("profile.txt", "Preamp: -9 dB\r\n");
+		openedEditor(parent)->findChild<QDoubleSpinBox*>()->setValue(-4.5);
+		clickPushButton(*openedEditor(parent), "Apply");
+		CHECK(messageBoxes.takeMessages().size() == 1);
+		CHECK(folder.read("profile.txt") == "Preamp: -9 dB\r\n");
+		CHECK(applyButton().isEnabled());
+
+		clickPushButton(*openedEditor(parent), "Cancel");
+		folder.write("profile.txt", ProfileContents);
+		ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
+		CHECK_FALSE(applyButton().isEnabled());
 	}
 
 	SECTION("Other lines keep their order after deleting and adding filters")

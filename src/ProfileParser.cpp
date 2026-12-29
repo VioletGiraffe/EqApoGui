@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 // Matches the first "<name> <number> <unit>" in a filter line and captures the number. The spaces around the number are optional, as in E-APO.
 // name and unit are regular expressions, extraNumberChars is added to the characters allowed in the number.
@@ -261,11 +262,14 @@ static QByteArray lineToSave(const IFilter& filter)
 	return line;
 }
 
-std::expected<void, QString> ProfileParser::saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters)
+std::expected<QByteArray, QString> ProfileParser::saveProfile(const QString& filePath, const std::vector<FilterUniquePtr>& filters)
 {
 	QByteArray contents;
 	for (const auto& filter : filters)
 		contents += lineToSave(*filter) + "\r\n";
 
-	return saveConfigFile(filePath, contents);
+	if (auto result = saveConfigFile(filePath, contents); !result)
+		return std::unexpected(std::move(result.error()));
+
+	return configFileHash(contents);
 }
