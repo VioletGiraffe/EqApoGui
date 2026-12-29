@@ -410,7 +410,7 @@ TEST_CASE("A profile that can't be loaded is not opened in the editor", "[window
 
 	MessageBoxCloser messageBoxes;
 	QWidget parent;
-	ProfileEditorWindow::openProfile(folder.filePath(fileName), &parent);
+	ProfileEditorWindow::openProfile(folder.filePath(fileName), {}, &parent);
 	const QStringList messages = messageBoxes.takeMessages();
 	REQUIRE(messages.size() == 1);
 	CHECK(messages[0].startsWith("Failed to load profile"));
@@ -424,7 +424,7 @@ TEST_CASE("Lines without an effect are read-only in the profile editor", "[windo
 
 	MessageBoxCloser messageBoxes;
 	QWidget parent;
-	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), &parent);
+	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
 	REQUIRE(openedEditor(parent));
 	CHECK(messageBoxes.takeMessages().isEmpty());
 	CHECK(openedEditor(parent)->findChildren<QGroupBox*>().size() == 5); // Blank lines are not shown
@@ -439,7 +439,7 @@ TEST_CASE("Saving in the profile editor", "[window]")
 
 	MessageBoxCloser messageBoxes;
 	QWidget parent;
-	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), &parent);
+	ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
 	REQUIRE(openedEditor(parent));
 	processEvents(); // The response curve can't be updated before the first paint
 	openedEditor(parent)->findChild<QDoubleSpinBox*>()->setValue(-4.5); // The preamp: it's on the first line
@@ -457,7 +457,7 @@ TEST_CASE("Saving in the profile editor", "[window]")
 	{
 		clickPushButton(*openedEditor(parent), "Cancel");
 		folder.write("profile.txt", "\r\n# a\r\n\r\nFilter 1: ON PEQ Fc 100 Hz Gain 1 dB Q 1\r\n\r\nFilter 2: ON PEQ Fc 200 Hz Gain 1 dB Q 1\r\n");
-		ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), &parent);
+		ProfileEditorWindow::openProfile(folder.filePath("profile.txt"), {}, &parent);
 		processEvents();
 
 		clickPushButton(*openedEditor(parent), "Delete"); // The first of the two

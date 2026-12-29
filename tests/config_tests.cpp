@@ -1,6 +1,7 @@
 #include "testutils.h"
 
 #include "EqApoConfig.h"
+#include "OutputDevice.h"
 
 #include <QDir>
 #include <QStringList>
@@ -36,8 +37,17 @@ void save(EqApoConfig& config)
 {
 	QStringList titles;
 	for (const EqProfile& profile : config.profiles())
-		titles << config.sectionTitles()[profile.section];
+		titles << config.sections()[profile.section].title;
 	return titles;
+}
+
+// The parameter of the Device line that applies to every profile
+[[nodiscard]] QStringList profileDevices(const EqApoConfig& config)
+{
+	QStringList patterns;
+	for (const EqProfile& profile : config.profiles())
+		patterns << config.sections()[profile.section].devicePattern;
+	return patterns;
 }
 
 // CD E0 is not valid UTF-8
@@ -181,6 +191,7 @@ TEST_CASE("config.txt with no-break spaces and inline expressions", "[config]")
 	CHECK(config.preamp().gain == -2.0);
 	CHECK(profileStates(config) == QStringList{ "a.txt" });
 	CHECK(profileSections(config) == QStringList{ "Device\u00A0: X" });
+	CHECK(profileDevices(config) == QStringList{ "X" });
 
 	config.setPreampGain(-3, true);
 	config.setProfileEnabled(0, true);
@@ -306,6 +317,7 @@ TEST_CASE("Active Device and Channel lines divide the profiles into sections", "
 			"Include: d.txt\r\n");
 		load(config);
 		CHECK(profileSections(config) == QStringList{ "Channel: L", "Device: X, Channel: L", "Device: X, Channel: R", "Device: Y, Channel: L" });
+		CHECK(profileDevices(config) == QStringList{ "", "X", "X", "Y" });
 	}
 }
 
@@ -382,4 +394,27 @@ TEST_CASE("Creating a profile", "[config]")
 		CHECK_FALSE(QFile::exists(folder.filePath("config.txt")));
 		CHECK_FALSE(QFile::exists(folder.filePath("a.txt")));
 	}
+}
+
+TEST_CASE("Device patterns match like in E-APO", "[config]")
+{
+	const auto matches = [](const QString& pattern) {
+		return matchesDevicePattern(pattern, "USB Audio DAC Speakers", "{0A1B2C3D-0000-1111-2222-333344445555}");
+	};
+
+	CHECK(matches("all"));
+	CHECK(matches(" ALL "));
+	CHECK(matches("USB Audio DAC Speakers"));
+	CHECK(matches("speakers  usb")); // Any order and case
+	CHECK(matches("peak")); // Part of a word
+	CHECK(matches("Headphones; DAC"));
+	CHECK(matches("Headphones;all;"));
+	CHECK(matches("USB {0a1b2c3d-0000-1111-2222-333344445555}"));
+
+	CHECK_FALSE(matches(""));
+	CHECK_FALSE(matches(" ; "));
+	CHECK_FALSE(matches("USB Headphones"));
+	CHECK_FALSE(matches("all speakers")); // "all" is a normal word here
+	CHECK_FALSE(matches("0a1b2c3d")); // The GUID needs a brace
+	CHECK_FALSE(matches("USB {ffffffff-0000-1111-2222-333344445555}"));
 }

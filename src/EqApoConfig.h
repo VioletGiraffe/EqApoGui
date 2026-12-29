@@ -2,7 +2,6 @@
 
 #include <QByteArrayList>
 #include <QString>
-#include <QStringList>
 
 #include <expected>
 #include <vector>
@@ -10,7 +9,13 @@
 struct EqProfile {
 	QString name;
 	bool enabled;
-	qsizetype section; // Index in EqApoConfig::sectionTitles()
+	qsizetype section; // Index in EqApoConfig::sections()
+};
+
+// Lines of config.txt that E-APO applies to the same devices and channels
+struct ConfigSection {
+	QString title; // Empty for the section above the first Device or Channel line
+	QString devicePattern; // The parameter of the Device line that applies, empty if there is none
 };
 
 struct PreampState {
@@ -29,8 +34,8 @@ public:
 
 	[[nodiscard]] QString configFolder() const;
 	[[nodiscard]] const std::vector<EqProfile>& profiles() const;
-	// Every active Device or Channel line starts a new section. The section above the first one has an empty title.
-	[[nodiscard]] const QStringList& sectionTitles() const;
+	// Every active Device or Channel line starts a new section
+	[[nodiscard]] const std::vector<ConfigSection>& sections() const;
 	[[nodiscard]] PreampState preamp() const;
 
 
@@ -53,7 +58,7 @@ private:
 
 	std::vector<EqProfile> _profiles;
 	std::vector<qsizetype> _profileLines; // Index in _lines for each item of _profiles
-	QStringList _sectionTitles;
+	std::vector<ConfigSection> _sections;
 
 	PreampState _preampState;
 	qsizetype _preampLine = -1; // Index in _lines, -1 when the config isn't loaded

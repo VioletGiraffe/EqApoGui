@@ -1,7 +1,7 @@
 #include "ProfileEditorWindow.h"
 #include "ConfigFile.h"
+#include "OutputDevice.h"
 #include "ProfileParser.h"
-#include "spectrum/WasapiLoopbackCapture.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -21,7 +21,7 @@
 #include <cstdint>
 #include <utility>
 
-void ProfileEditorWindow::openProfile(const QString& profilePath, QWidget* parent)
+void ProfileEditorWindow::openProfile(const QString& profilePath, const QString& devicePattern, QWidget* parent)
 {
 	auto profile = ProfileParser::parseProfile(profilePath);
 	if (!profile)
@@ -30,14 +30,14 @@ void ProfileEditorWindow::openProfile(const QString& profilePath, QWidget* paren
 		return;
 	}
 
-	auto* editorWindow = new ProfileEditorWindow(profilePath, std::move(*profile), parent);
+	auto* editorWindow = new ProfileEditorWindow(profilePath, devicePattern, std::move(*profile), parent);
 	editorWindow->setAttribute(Qt::WA_DeleteOnClose);
 	editorWindow->setWindowModality(Qt::ApplicationModal);
 	editorWindow->resize(800, 600);
 	editorWindow->show();
 }
 
-ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, ProfileData profile, QWidget* parent)
+ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, const QString& devicePattern, ProfileData profile, QWidget* parent)
 	: QMainWindow(parent), _profilePath(profilePath), _fileHash(std::move(profile.fileHash)), _filters(std::move(profile.filters))
 {
 	setWindowTitle("Edit Profile: " + QFileInfo(profilePath).fileName());
@@ -56,8 +56,8 @@ ProfileEditorWindow::ProfileEditorWindow(const QString& profilePath, ProfileData
 	// Frequency response widget at the top
 	_responseWidget = new FrequencyResponseWidget(this);
 	// E-APO computes filter coefficients at the render device's rate, so the drawn curve must too
-	const auto updateSampleRate = [this] {
-		if (const uint32_t deviceSampleRate = WasapiLoopbackCapture::defaultDeviceSampleRate(); deviceSampleRate != 0)
+	const auto updateSampleRate = [this, devicePattern] {
+		if (const uint32_t deviceSampleRate = outputDeviceSampleRate(devicePattern); deviceSampleRate != 0)
 			_responseWidget->setSampleRate(deviceSampleRate);
 	};
 	updateSampleRate();

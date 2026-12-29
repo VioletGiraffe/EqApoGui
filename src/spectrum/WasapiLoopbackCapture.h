@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../OutputDevice.h"
+
 #include <Windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
@@ -9,19 +11,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-
-// Initializes COM on the current thread for as long as the object exists
-class ComInitializer final {
-public:
-	ComInitializer();
-	~ComInitializer();
-
-	ComInitializer(const ComInitializer&) = delete;
-	ComInitializer& operator=(const ComInitializer&) = delete;
-
-private:
-	const HRESULT _result;
-};
 
 // Captures what the default output device plays.
 // Silence fills the time when nothing plays: Windows delivers no data then.
@@ -36,9 +25,6 @@ public:
 	// Format of the last audio read. Can change with every successful readNewAudio().
 	[[nodiscard]] uint32_t sampleRate() const { return _sampleRate; }
 	[[nodiscard]] uint32_t channelCount() const { return _channelCount; }
-
-	// Sample rate of the default output device's shared-mode mix format (the rate E-APO processes at), 0 on failure
-	[[nodiscard]] static uint32_t defaultDeviceSampleRate();
 
 private:
 	using Clock = std::chrono::steady_clock;

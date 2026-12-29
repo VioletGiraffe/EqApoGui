@@ -247,7 +247,7 @@ bool MainWindow::loadConfig()
 
 	profileButtons.clear();
 	const auto result = _config.reloadConfig();
-	sectionLabels.assign(_config.sectionTitles().size(), nullptr);
+	sectionLabels.assign(_config.sections().size(), nullptr);
 	if (!result)
 		QMessageBox::critical(this, "Error", result.error());
 
@@ -259,7 +259,7 @@ bool MainWindow::loadConfig()
 
 	for (const auto& profile: _config.profiles())
 	{
-		const QString& sectionTitle = _config.sectionTitles()[profile.section];
+		const auto& [sectionTitle, devicePattern] = _config.sections()[profile.section];
 		if (auto*& label = sectionLabels[profile.section]; !label && !sectionTitle.isEmpty())
 		{
 			label = new QLabel(this);
@@ -313,12 +313,13 @@ bool MainWindow::loadConfig()
 		}
 
 		profileRadio->setContextMenuPolicy(Qt::CustomContextMenu);
-		connect(profileRadio, &QWidget::customContextMenuRequested, this, [this, profileRadio, name{ profile.name }](QPoint pos) {
+		connect(profileRadio, &QWidget::customContextMenuRequested, this, [this, profileRadio, name{ profile.name }, devicePattern{ devicePattern }](QPoint pos) {
 			QMenu contextMenu(this);
 			
 			QAction* editProfileAction = contextMenu.addAction("Edit Profile...");
-			connect(editProfileAction, &QAction::triggered, [this, name]() {
-				ProfileEditorWindow::openProfile(QDir{ _config.configFolder() }.filePath(name), this); // An Include path can be absolute
+			connect(editProfileAction, &QAction::triggered, [this, name, devicePattern]() {
+				// An Include path can be absolute
+				ProfileEditorWindow::openProfile(QDir{ _config.configFolder() }.filePath(name), devicePattern, this);
 			});
 			
 			QAction* openAction = contextMenu.addAction("Open in Notepad");

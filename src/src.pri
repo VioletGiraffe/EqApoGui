@@ -19,6 +19,7 @@ SOURCES += \
 	$$PWD/Filter.cpp \
 	$$PWD/FrequencyResponseWidget.cpp \
 	$$PWD/MainWindow.cpp \
+	$$PWD/OutputDevice.cpp \
 	$$PWD/ProfileEditorWindow.cpp \
 	$$PWD/ProfileParser.cpp \
 	$$PWD/spectrum/SpectrumAnalyzer.cpp \
@@ -31,6 +32,7 @@ HEADERS += \
 	$$PWD/Filter.h \
 	$$PWD/FrequencyResponseWidget.h \
 	$$PWD/MainWindow.h \
+	$$PWD/OutputDevice.h \
 	$$PWD/ProfileEditorWindow.h \
 	$$PWD/ProfileParser.h \
 	$$PWD/spectrum/SpectrumAnalyzer.h \

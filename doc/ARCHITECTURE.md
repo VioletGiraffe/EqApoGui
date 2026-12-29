@@ -17,7 +17,8 @@ There are two kinds of files, with separate code for each:
 | `Filter` | Filter classes behind `IFilter`, the biquad math, and the summed response of a list of filters. |
 | `FrequencyResponseWidget` | Draws that response for a profile. |
 | `ConfigFile` | Reading, hashing and saving a file and commenting out a line, used for both kinds. |
-| `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. Also reports that device's sample rate. |
+| `OutputDevice` | Access to the output devices of Windows: the default one, and the sample rate of the one that a `Device:` line selects. |
+| `spectrum/WasapiLoopbackCapture` | Captures what the default output device plays. Fills in silence when nothing plays, and follows a change of the device. |
 | `spectrum/SpectrumAnalyzer` | Calculates the spectrum of the most recent audio, see below. |
 | `spectrum/SpectrumWidget` | Temporary window that draws it. |
 
@@ -43,7 +44,7 @@ There are two kinds of files, with separate code for each:
 - A profile with any other active line is refused, because the drawn curve would be wrong: an unsupported command, a filter with missing values, or an inline expression, which only E-APO can evaluate.
 - Before saving, the editor compares the file with the hash from when it was opened. If the file was changed since, it asks whether to overwrite it.
 - Disabling a filter comments its line out. `OFF` is read as disabled too; E-APO itself ignores such lines.
-- `BiquadFilter::coefficients()` uses the formulas of the RBJ Audio EQ Cookbook, as E-APO does, with E-APO's default widths and corner frequencies. The coefficients depend on the sample rate, so the editor uses the rate of the default output device.
+- `BiquadFilter::coefficients()` uses the formulas of the RBJ Audio EQ Cookbook, as E-APO does, with E-APO's default widths and corner frequencies. The coefficients depend on the sample rate, so the editor uses the rate of the default output device, or of the device that the `Device:` line above the profile selects.
 
 ## Saving
 

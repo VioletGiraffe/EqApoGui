@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <iterator>
 
 EqApoConfig::EqApoConfig(const QString& configFolder) : _configFolder(configFolder)
 {
@@ -18,7 +19,7 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 	_lines.clear();
 	_profiles.clear();
 	_profileLines.clear();
-	_sectionTitles = { QString{} };
+	_sections = { ConfigSection{} };
 	_preampState = {};
 	_preampLine = -1;
 
@@ -40,6 +41,7 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 	static const QRegularExpression reSectionStart(R"(^(Device|Channel)\s*:)", QRegularExpression::UseUnicodePropertiesOption);
 
 	QString deviceLine; // The Device line that applies to the current line
+	QString devicePattern; // Its parameter
 	QString commonChannelLine; // The last Channel line above all Device lines: it applies to every device that has no Channel line of its own
 
 	for (qsizetype i = 0; i < _lines.size(); ++i)
@@ -63,19 +65,25 @@ std::expected<void, QString> EqApoConfig::reloadConfig() noexcept
 		}
 		else if (const auto includeMatch = reInclude.match(cleanLine); includeMatch.hasMatch())
 		{
-			_profiles.emplace_back(includeMatch.captured(1).trimmed(), !isCommented, _sectionTitles.size() - 1);
+			_profiles.emplace_back(includeMatch.captured(1).trimmed(), !isCommented, std::ssize(_sections) - 1);
 			_profileLines.push_back(i);
 		}
 		else if (const auto sectionMatch = reSectionStart.match(cleanLine); sectionMatch.hasMatch() && !isCommented)
 		{
 			const bool isDevice = sectionMatch.captured(1) == "Device";
 			if (isDevice)
+			{
 				deviceLine = cleanLine;
+				devicePattern = cleanLine.mid(sectionMatch.capturedEnd()).trimmed();
+			}
 			else if (deviceLine.isEmpty())
 				commonChannelLine = cleanLine;
 
 			const QString channelLine = isDevice ? commonChannelLine : cleanLine;
-			_sectionTitles.push_back(deviceLine + (deviceLine.isEmpty() || channelLine.isEmpty() ? "" : ", ") + channelLine);
+			_sections.push_back({
+				.title = deviceLine + (deviceLine.isEmpty() || channelLine.isEmpty() ? "" : ", ") + channelLine,
+				.devicePattern = devicePattern
+			});
 		}
 	}
 
@@ -101,9 +109,9 @@ const std::vector<EqProfile>& EqApoConfig::profiles() const
 	return _profiles;
 }
 
-const QStringList& EqApoConfig::sectionTitles() const
+const std::vector<ConfigSection>& EqApoConfig::sections() const
 {
-	return _sectionTitles;
+	return _sections;
 }
 
 PreampState EqApoConfig::preamp() const

@@ -14,10 +14,10 @@ For reviews: don't report anything listed here. Under "Accepted", an entry is a 
 - **`Stage:` and `If:` lines in `config.txt` don't start a section.** Profiles separated only by them share one choice.
 - **"Create new EQ" always adds the profile to the last section**, because it goes to the end of `config.txt`.
 - **A section heading may not show every channel limit when device patterns overlap** (`Device: X`, then `Device: all`). Only the heading is affected.
+- **If E-APO applies a profile to several devices with different sample rates, the response curve is right only for one of them**: the default output device, or else the first active one that the `Device:` line matches.
 - **`SpectrumWidget` is not reviewed**, because it is temporary.
 
 ## Open
 
 **Wrong result**
-- The response curve uses the sample rate of the default output device, even if E-APO runs on another device with a different rate. (`ProfileEditorWindow`)
 - Several active profiles in the same section are treated as one choice: only the last one appears selected, and selecting any profile in that section turns off the others. (`MainWindow::loadConfig`)

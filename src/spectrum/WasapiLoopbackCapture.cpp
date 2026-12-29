@@ -5,7 +5,6 @@
 #include <ksmedia.h>
 
 #include <algorithm>
-#include <memory>
 
 using namespace std::chrono_literals;
 using Microsoft::WRL::ComPtr;
@@ -16,42 +15,6 @@ inline constexpr auto DeviceCheckInterval = 1s;
 // Several times the usual interval between packets (10 ms), so that a short pause between two of them is not taken for silence
 inline constexpr auto MaxPacketInterval = 50ms;
 
-struct CoTaskMemDeleter {
-	void operator()(void* memory) const { CoTaskMemFree(memory); }
-};
-using MixFormat = std::unique_ptr<WAVEFORMATEX, CoTaskMemDeleter>;
-
-static HRESULT getDefaultDevice(ComPtr<IMMDevice>& device)
-{
-	ComPtr<IMMDeviceEnumerator> enumerator;
-	if (const HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)); FAILED(hr))
-		return hr;
-
-	return enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
-}
-
-// Empty on failure
-static std::wstring getDeviceId(IMMDevice& device)
-{
-	LPWSTR id = nullptr;
-	if (FAILED(device.GetId(&id)))
-		return {};
-
-	const std::unique_ptr<WCHAR, CoTaskMemDeleter> idOwner{ id };
-	return id;
-}
-
-static HRESULT activateAudioClient(IMMDevice& device, ComPtr<IAudioClient>& audioClient, MixFormat& format)
-{
-	if (const HRESULT hr = device.Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &audioClient); FAILED(hr))
-		return hr;
-
-	WAVEFORMATEX* mixFormat = nullptr;
-	const HRESULT hr = audioClient->GetMixFormat(&mixFormat);
-	format.reset(mixFormat);
-	return hr;
-}
-
 static bool isFloatFormat(const WAVEFORMATEX& format)
 {
 	if (format.wBitsPerSample != 32)
@@ -59,30 +22,6 @@ static bool isFloatFormat(const WAVEFORMATEX& format)
 
 	return format.wFormatTag == WAVE_FORMAT_IEEE_FLOAT || (format.wFormatTag == WAVE_FORMAT_EXTENSIBLE
 		&& reinterpret_cast<const WAVEFORMATEXTENSIBLE&>(format).SubFormat == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
-}
-
-ComInitializer::ComInitializer() : _result{ CoInitialize(nullptr) }
-{
-}
-
-ComInitializer::~ComInitializer()
-{
-	// S_FALSE (already initialized) still requires balancing; RPC_E_CHANGED_MODE must not be balanced
-	if (SUCCEEDED(_result))
-		CoUninitialize();
-}
-
-uint32_t WasapiLoopbackCapture::defaultDeviceSampleRate()
-{
-	const ComInitializer com;
-
-	ComPtr<IMMDevice> device;
-	ComPtr<IAudioClient> audioClient;
-	MixFormat format;
-	if (FAILED(getDefaultDevice(device)) || FAILED(activateAudioClient(*device.Get(), audioClient, format)))
-		return 0;
-
-	return format->nSamplesPerSec;
 }
 
 HRESULT WasapiLoopbackCapture::readNewAudio(std::vector<float>& samples)
@@ -95,7 +34,7 @@ HRESULT WasapiLoopbackCapture::readNewAudio(std::vector<float>& samples)
 		_lastDeviceCheck = now;
 
 		ComPtr<IMMDevice> device;
-		if (const HRESULT hr = getDefaultDevice(device); FAILED(hr))
+		if (const HRESULT hr = getDefaultOutputDevice(device); FAILED(hr))
 			_status = hr;
 		else if (FAILED(_status) || getDeviceId(*device.Get()) != _deviceId)
 			_status = connectTo(*device.Get());
