@@ -28,9 +28,11 @@ Everything runs on the UI thread.
 
 Libraries:
 - `3rdparty/kissfft`: FFT.
-- `qtutils` (submodule): saving and restoring window sizes and layouts.
+- `qtutils` (submodule): saving and restoring window sizes and layouts, and the About dialog.
 - `code-editor` (submodule): text editor window for `config.txt` and the profiles. It contains KDE's syntax-highlighting library.
 - `cpputils` and `cpp-template-utils` (submodules): needed by the other two. The tests also use Catch2 from the second one.
+
+The About dialog credits Qt and the third-party libraries, so a new one must be added to `MainWindow::showAboutDialog()`. The installer deliberately ships no license text for Qt.
 
 ## `config.txt`
 
@@ -103,6 +105,6 @@ The frequency axis of the response curve and of the spectrum always goes from 15
 - `EqApoGui.pro` contains the app (`src/src.pro`), the tests and the submodules, which become static libraries. The layout of the folders is given by the submodules: their project files include `global.pri` from the root, find each other beside it, and write the libraries to `bin/<config>`.
 - `scripts/build_app.bat` builds the app, `build_installer.bat` packages it with Inno Setup (`installer.iss`). Both get the Qt and MSVC environment from `scripts/build_env.bat`.
 - `scripts/build_tests.bat` and `scripts/run_tests.bat` build and run the tests.
-- `src/res/app-icon.ico` is the icon of the exe, the windows and the installer. It is generated from two drawings, `app-icon-small.svg` for the sizes up to 20 px and `app-icon.svg` for the rest: `python qtutils/scripts/svg_to_icons.py src/res/app-icon.svg src/res/app-icon.ico src/res/app-icon-small.svg`. The app itself can't show SVG files, because the installer leaves out Qt's SVG support.
+- `src/res/app-icon.ico` is the icon of the exe and the installer. The windows and the About dialog take it from the exe. It is generated from two drawings, `app-icon-small.svg` for the sizes up to 20 px and `app-icon.svg` for the rest: `python qtutils/scripts/svg_to_icons.py src/res/app-icon.svg src/res/app-icon.ico src/res/app-icon-small.svg`. The app itself can't show SVG files, because the installer leaves out Qt's SVG support.
 - The version is edited in `src/version.h` only. `src/src.pro` takes it from there for the exe's properties, and `installer.iss` takes it from the exe.
 - CI runs the tests in Debug and Release and builds the installer on every push. A pushed tag also publishes a release with it.

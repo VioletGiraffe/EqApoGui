@@ -12,7 +12,3 @@ The spectrum is drawn behind the response curve in the profile editor, see `ARCH
 **Open points:**
 - The bands react at different speeds: is that visible or annoying?
 - Look: peak hold.
-
-## 2. About dialog
-
-It attributes the author, Qt and the other libraries. The installer deliberately ships no license text for Qt.

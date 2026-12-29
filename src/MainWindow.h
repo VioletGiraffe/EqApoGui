@@ -22,6 +22,8 @@ public:
 	explicit MainWindow(const QString& configFolder, QWidget* parent = nullptr);
 
 private:
+	void exitApplication(); // Unlike closing this window, also closes the text editors
+	void showAboutDialog();
 	void createNewConfig();
 	void applyPreamp(double gain, bool enabled);
 	// After the user turned a profile on or off. Turning one on turns off the others in its section, unless Ctrl is held.

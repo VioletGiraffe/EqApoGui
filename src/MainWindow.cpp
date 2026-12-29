@@ -3,8 +3,10 @@
 #include "ProfileEditorWindow.h"
 #include "version.h"
 
+#include "appdialogs/caboutdialog.h"
 #include "texteditorwindow.h"
 #include "textfileeditor.h"
+#include "widgets/widgetutils.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -22,6 +24,7 @@
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
@@ -39,6 +42,10 @@
 MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWindow(parent), _config(configFolder)
 {
 	setWindowTitle(QString{"Equalizer APO Profile Selector v"} + VersionString);
+
+	menuBar()->addMenu("&File")->addAction("E&xit", this, &MainWindow::exitApplication);
+	menuBar()->addMenu("&Help")->addAction("&About", this, &MainWindow::showAboutDialog);
+
 	QWidget* centralWidget = new QWidget(this);
 
 	QVBoxLayout* mainLayout = new QVBoxLayout(centralWidget);
@@ -145,6 +152,33 @@ MainWindow::MainWindow(const QString& configFolder, QWidget* parent) : QMainWind
 	const int windowHeight = std::max(screenHeight * 2 / 3, 400);
 	adjustSize();
 	resize(width(), windowHeight);
+}
+
+void MainWindow::exitApplication()
+{
+	// This window closes last: it stays open if the user cancels at a text editor's question about unsaved changes.
+	// No profile editor can be open here: it is modal, so this menu is blocked.
+	auto textEditors = WidgetUtils::findTopLevelWindows<TextEditorWindow>();
+	std::ranges::partition(textEditors, &QWidget::isWindowModified); // Those that ask come first, so that cancelling keeps the rest open too
+	for (auto* textEditor : textEditors)
+	{
+		if (!textEditor->close())
+			return;
+	}
+	close();
+}
+
+void MainWindow::showAboutDialog()
+{
+	const CAboutDialog::Acknowledgement acknowledgements[] = {
+		{ "Syntax highlighter", "syntax-highlighting by KDE", "https://invent.kde.org/frameworks/syntax-highlighting", "MIT, syntax definitions under their own licenses" },
+		{ "Fast Fourier transform", "KISS FFT by mborgerding", "https://github.com/mborgerding/kissfft", "BSD-3-Clause" },
+		{ "Unit testing framework", "Catch2 v2 by catchorg", "https://github.com/catchorg/Catch2/tree/v2.x", "BSL 1.0" },
+	};
+
+	CAboutDialog dialog(VersionString, this, "2025");
+	dialog.addAcknowledgements(acknowledgements);
+	dialog.exec();
 }
 
 void MainWindow::createNewConfig()

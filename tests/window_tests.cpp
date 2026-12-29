@@ -243,13 +243,18 @@ public:
 	TextEditorCloser& operator=(const TextEditorCloser&) = delete;
 };
 
-void saveInTextEditor(const TextEditorWindow& window)
+void triggerAction(const QMainWindow& window, const QString& text)
 {
 	const auto actions = window.findChildren<QAction*>();
-	const auto saveAction = std::ranges::find(actions, "&Save", &QAction::text);
-	REQUIRE(saveAction != actions.end());
-	(*saveAction)->trigger();
+	const auto action = std::ranges::find(actions, text, &QAction::text);
+	REQUIRE(action != actions.end());
+	(*action)->trigger();
 	processEvents();
+}
+
+void saveInTextEditor(const TextEditorWindow& window)
+{
+	triggerAction(window, "&Save");
 }
 
 }
@@ -911,6 +916,47 @@ TEST_CASE("Closing the text editor with unsaved changes", "[window]")
 		CHECK(textEditors().empty());
 		CHECK(folder.read("profile.txt") == "# Edited\r\n" + ProfileContents);
 	}
+}
+
+TEST_CASE("Exit closes the text editors and then the main window", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", ThreeProfiles);
+	folder.write("a.txt", ProfileContents);
+	folder.write("b.txt", ProfileContents);
+	MessageBoxCloser messageBoxes;
+	const TextEditorCloser editorCloser;
+	MainWindow window{ folder.path() };
+	window.show();
+	REQUIRE(openTextEditor(folder.filePath("a.txt")));
+	TextEditorWindow* modifiedEditor = openTextEditor(folder.filePath("b.txt"));
+	REQUIRE(modifiedEditor);
+	modifiedEditor->findChild<QPlainTextEdit*>()->insertPlainText("# Edited\n");
+
+	messageBoxes.answer = "Cancel";
+	triggerAction(window, "E&xit");
+	CHECK(messageBoxes.takeMessages().size() == 1);
+	CHECK(window.isVisible());
+	CHECK(textEditors().size() == 2); // The editor without changes stays open too
+
+	messageBoxes.answer = "&Discard";
+	triggerAction(window, "E&xit");
+	CHECK(messageBoxes.takeMessages().size() == 1);
+	CHECK_FALSE(window.isVisible());
+	CHECK(textEditors().empty());
+	CHECK(folder.read("b.txt") == ProfileContents);
+}
+
+TEST_CASE("The About dialog opens from the menu", "[window]")
+{
+	const ConfigFolder folder;
+	folder.write("config.txt", ThreeProfiles);
+	MessageBoxCloser messageBoxes;
+	const MainWindow window{ folder.path() };
+	triggerAction(window, "&About");
+	const QStringList dialogs = messageBoxes.takeMessages();
+	REQUIRE(dialogs.size() == 1);
+	CHECK(dialogs[0].startsWith("About "));
 }
 
 TEST_CASE("The host prepares every new text editor window once", "[window]")
