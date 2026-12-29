@@ -6,8 +6,19 @@
 #include <QWidget>
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
+
+struct DbRange {
+	double min = 0.0;
+	double max = 0.0;
+};
+
+// The dB axis for a response. Covers it down to a limited attenuation, starts at a multiple of the grid step.
+// Non-finite values are ignored: a notch can produce -inf, degenerate parameters NaN, in E-APO too.
+[[nodiscard]] DbRange visibleDbRange(std::span<const double> response);
 
 class FrequencyResponseWidget final : public QWidget {
 public:
@@ -33,6 +44,7 @@ private:
 	void drawGrid(QPainter& painter);
 	void drawResponse(QPainter& painter);
 	double freqToX(double freq) const;
+	size_t drawnPointCount() const;
 
 private:
 	std::vector<double> _frequencies;

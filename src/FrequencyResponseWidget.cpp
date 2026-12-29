@@ -16,7 +16,15 @@ inline constexpr int MarginRight = 5;
 inline constexpr int MarginTop = 5;
 inline constexpr int MarginBottom = 25;
 
-inline constexpr double MinRangeDb = 6.0; // The smallest height of the dB axis
+// The frequency axis. Fixed, although there is no sound above half the sample rate: the plot should not change with the rate.
+inline constexpr double MinFrequency = 15.0;
+inline constexpr double MaxFrequency = 24000.0;
+
+inline constexpr double GridStepDb = 3.0;
+inline constexpr double MinRangeDb = 2.0 * GridStepDb; // The smallest height of the dB axis
+// The axis goes down to this far below 0 dB, or below the highest point if that is negative.
+// Without a limit, the slope of a low-pass or high-pass filter would squeeze the rest of the curve.
+inline constexpr double MaxAttenuationDb = 24.0;
 
 // The look of the spectrum
 inline constexpr QColor SpectrumLineColor{ 90, 180, 120 };
@@ -33,15 +41,13 @@ inline constexpr double SpectrumPeakRiseSeconds = 0.5;
 inline constexpr double SpectrumPeakFallSeconds = 3.0;
 inline constexpr double SpectrumQuietDb = -70.0; // The recent peak doesn't follow quieter sound, otherwise silence would be magnified
 
-// Generate logarithmically-spaced frequencies from 20 Hz to 20 kHz
+// Generate logarithmically-spaced frequencies for the whole axis
 inline void generateLogFrequencies(std::vector<double>& frequencies, size_t numPoints)
 {
 	frequencies.resize(numPoints);
 
-	const double minFreq = 15.0;
-	const double maxFreq = 20000.0;
-	const double logMin = std::log10(minFreq);
-	const double logMax = std::log10(maxFreq);
+	const double logMin = std::log10(MinFrequency);
+	const double logMax = std::log10(MaxFrequency);
 
 	for (size_t i = 0; i < numPoints; ++i)
 	{
@@ -54,6 +60,31 @@ inline double dbToY(double db, double minDb, double maxDb)
 {
 	// Linear scale, inverted (0 dB at center, positive up, negative down)
 	return 1.0 - (db - minDb) / (maxDb - minDb);
+}
+
+DbRange visibleDbRange(std::span<const double> response)
+{
+	double lowest = 0.0, highest = 0.0;
+	bool anyFinite = false;
+	for (const double db : response)
+	{
+		if (!std::isfinite(db))
+			continue;
+		lowest = anyFinite ? std::min(lowest, db) : db;
+		highest = anyFinite ? std::max(highest, db) : db;
+		anyFinite = true;
+	}
+
+	lowest = std::max(lowest, std::min(highest, 0.0) - MaxAttenuationDb);
+
+	DbRange range{ .min = std::floor(lowest / GridStepDb) * GridStepDb, .max = std::ceil(highest) };
+	if (range.max - range.min < MinRangeDb)
+	{
+		if (range.max == range.min) // A flat line: in the middle
+			range.min -= GridStepDb;
+		range.max = range.min + MinRangeDb;
+	}
+	return range;
 }
 
 FrequencyResponseWidget::FrequencyResponseWidget(QWidget* parent) :
@@ -135,28 +166,9 @@ void FrequencyResponseWidget::updateResponse()
 
 	_response = calculateFrequencyResponse(*_filters, _frequencies, _sampleRate);
 
-	// Calculate dynamic min and max dB values. Non-finite values are excluded: filters can legitimately
-	// produce -inf (a notch null) or NaN (degenerate parameters NaN the coefficients - in E-APO too),
-	// and a single one would otherwise turn the whole scale, and thus every drawn point, into NaN.
-	double lowest = 0.0, highest = 0.0;
-	bool anyFinite = false;
-	for (const double db : _response)
-	{
-		if (!std::isfinite(db))
-			continue;
-		lowest = anyFinite ? std::min(lowest, db) : db;
-		highest = anyFinite ? std::max(highest, db) : db;
-		anyFinite = true;
-	}
-	_minDb = anyFinite ? std::floor(lowest) : -12.0;
-	_maxDb = anyFinite ? std::ceil(highest) : 12.0;
-
-	// The range is a divisor in dbToY(), and a flat response would make it zero
-	if (const double missingDb = MinRangeDb - (_maxDb - _minDb); missingDb > 0.0)
-	{
-		_minDb -= std::floor(missingDb / 2.0);
-		_maxDb = _minDb + MinRangeDb;
-	}
+	const DbRange range = visibleDbRange(std::span{ _response }.first(drawnPointCount()));
+	_minDb = range.min;
+	_maxDb = range.max;
 
 	update();
 }
@@ -239,7 +251,7 @@ void FrequencyResponseWidget::drawGrid(QPainter& painter)
 	QFontMetrics fm(font);
 	const int labelHeight = fm.height();
 
-	for (double db = _minDb; db <= _maxDb; db += 3.0)
+	for (double db = _minDb; db <= _maxDb; db += GridStepDb)
 	{
 		const int y = MarginTop + static_cast<int>(dbToY(db, _minDb, _maxDb) * graphHeight);
 
@@ -268,13 +280,11 @@ void FrequencyResponseWidget::drawGrid(QPainter& painter)
 		20, 30, 40, 60, 80,
 		100, 200, 300, 400, 600, 800,
 		1000, 2000, 3000, 4000, 5000, 7000,
-		10000, 14000,
-		(int)_frequencies.back()
+		10000, 14000, 20000
 	};
 
-	for (size_t i = 0; i < freqMarkers.size(); ++i)
+	for (const int freq : freqMarkers)
 	{
-		const int freq = freqMarkers[i];
 		int x = MarginLeft + static_cast<int>(freqToX(freq) * graphWidth);
 		painter.setPen(QPen(Qt::lightGray, 1));
 		painter.drawLine(x, MarginTop, x, MarginTop + graphHeight);
@@ -289,10 +299,7 @@ void FrequencyResponseWidget::drawGrid(QPainter& painter)
 		else
 			label = QString::number(static_cast<int>(freq));
 
-		if (i == freqMarkers.size() - 1) // The last marker is offset to the left so it's not cut off by the right edge
-			painter.drawText(x - fm.horizontalAdvance(label), MarginTop + graphHeight + labelHeight, label);
-		else
-			painter.drawText(x - fm.horizontalAdvance(label) / 2, MarginTop + graphHeight + labelHeight, label);
+		painter.drawText(x - fm.horizontalAdvance(label) / 2, MarginTop + graphHeight + labelHeight, label);
 	}
 }
 
@@ -310,16 +317,15 @@ void FrequencyResponseWidget::drawResponse(QPainter& p)
 	std::vector<QPointF> points;
 	points.reserve(_frequencies.size());
 
-	for (size_t i = 0, n = _frequencies.size(); i < n; ++i)
+	for (size_t i = 0, n = drawnPointCount(); i < n; ++i)
 	{
 		const double freq = _frequencies[i];
 		double db = _response[i];
 
-		if (!std::isfinite(db))
-			db = _minDb; // notch nulls (-inf) and NaN points draw at the bottom edge
-
-		// Clamp to visible range
-		db = std::max(_minDb, std::min(_maxDb, db));
+		// Points below the axis are drawn outside of the plot, so that the curve leaves it instead of following its edge.
+		// Notch nulls (-inf) and NaN points too, at a finite distance.
+		const double lowestDrawnDb = _minDb - (_maxDb - _minDb);
+		db = std::isfinite(db) ? std::clamp(db, lowestDrawnDb, _maxDb) : lowestDrawnDb;
 
 		const double x = (double)MarginLeft + freqToX(freq) * graphWidth;
 		const double y = (double)MarginTop + dbToY(db, _minDb, _maxDb) * graphHeight;
@@ -327,7 +333,15 @@ void FrequencyResponseWidget::drawResponse(QPainter& p)
 		points.emplace_back(x, y);
 	}
 
+	// Half the line width more at the bottom: the curve can run exactly along the lowest level, e.g. with a shelf filter
+	p.setClipRect(QRectF{ rect() }.adjusted(MarginLeft, 0.0, -MarginRight, -MarginBottom + 1.0));
 	p.drawPolyline(points.data(), (int)points.size());
+}
+
+// The filters have no effect of their own above half the sample rate: the formulas only mirror the response below it
+size_t FrequencyResponseWidget::drawnPointCount() const
+{
+	return std::ranges::upper_bound(_frequencies, _sampleRate / 2.0) - _frequencies.begin();
 }
 
 double FrequencyResponseWidget::freqToX(double freq) const

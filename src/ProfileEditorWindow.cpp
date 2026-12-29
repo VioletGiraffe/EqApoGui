@@ -250,7 +250,7 @@ void ProfileEditorWindow::createFilterWidget(QVBoxLayout* layout, IFilter* filte
 
 		boxLayout->addWidget(new QLabel("Fc:", filterBox));
 		QDoubleSpinBox* fcSpin = new QDoubleSpinBox(filterBox);
-		fcSpin->setRange(1.0, 48000.0); // beyond the drawn 15-20k range: subsonic HP rumble filters and >20 kHz LP on 96 kHz setups exist
+		fcSpin->setRange(1.0, 48000.0); // beyond the drawn range: subsonic HP rumble filters and >24 kHz LP on 96 kHz setups exist
 		fcSpin->setSingleStep(10.0);
 		fcSpin->setSuffix(" Hz");
 		fcSpin->setValue(biquad->fc());

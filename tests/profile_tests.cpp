@@ -1,11 +1,13 @@
 #include "testutils.h"
 
 #include "Filter.h"
+#include "FrequencyResponseWidget.h"
 #include "ProfileParser.h"
 
 #include <QByteArrayList>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -292,4 +294,29 @@ TEST_CASE("A profile with an active line that the app can't represent is refused
 TEST_CASE("A profile that doesn't exist is an error", "[profile]")
 {
 	CHECK_FALSE(ProfileParser::parseProfile(ConfigFolder{}.filePath("profile.txt")));
+}
+
+TEST_CASE("The dB axis of the response curve", "[profile]")
+{
+	const auto axis = [](std::vector<double> response) {
+		const DbRange range = visibleDbRange(response);
+		return std::vector{ range.min, range.max };
+	};
+
+	// Covers the curve and starts at a multiple of 3 dB
+	CHECK(axis({ 0.0, 5.2, -7.1 }) == std::vector{ -9.0, 6.0 });
+	CHECK(axis({ -12.0, 4.0 }) == std::vector{ -12.0, 4.0 });
+
+	// At least 6 dB high
+	CHECK(axis({ 0.0, 0.0 }) == std::vector{ -3.0, 3.0 });
+	CHECK(axis({ -4.0, -4.0 }) == std::vector{ -6.0, 0.0 });
+	CHECK(axis({}) == std::vector{ -3.0, 3.0 });
+
+	// The slope of a filter doesn't stretch it further than to -24 dB, or 24 dB below the highest point if that is below 0
+	CHECK(axis({ 4.0, 0.0, -70.0 }) == std::vector{ -24.0, 4.0 });
+	CHECK(axis({ -30.0, -90.0 }) == std::vector{ -54.0, -30.0 });
+	CHECK(axis({ 40.0, 0.0 }) == std::vector{ 0.0, 40.0 }); // A high boost doesn't hide the rest
+
+	const double infinity = std::numeric_limits<double>::infinity();
+	CHECK(axis({ 3.0, -infinity, std::numeric_limits<double>::quiet_NaN(), -3.0 }) == std::vector{ -3.0, 3.0 });
 }

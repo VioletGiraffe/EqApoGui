@@ -59,6 +59,8 @@ The profile editor draws the spectrum behind the response curve. A separate wind
 
 The captured audio includes the effect of E-APO: measured on one device, where E-APO is installed as SFX/EFX. Unsaved changes in the editor are not in it. The spectrum always shows the default output device, even if the `Device:` line above the profile selects another one.
 
+The frequency axis of the response curve and of the spectrum always goes from 15 Hz to 24 kHz. Both lines end at half the sample rate: above it, there is no sound, and the filter formulas only return a mirror image.
+
 `FrequencyResponseWidget` draws the spectrum in one of two ways:
 - **With its own dB scale**, from -90 dB to full scale, without numbers.
 - **Matched to the scale of the curve:** the same dB per pixel, so a change of the curve and its effect on the spectrum have the same height. The recent peak is kept near the top, and only the loudest part is visible.
@@ -69,7 +71,7 @@ The captured audio includes the effect of E-APO: measured on one device, where E
 |---|---|---|
 | 15-375 Hz | 683 ms | 1.5 Hz |
 | 375-1500 Hz | 171 ms | 5.9 Hz |
-| 1.5-20 kHz | 43 ms | 23 Hz |
+| 1.5-24 kHz | 43 ms | 23 Hz |
 
 - **Why several:** on a logarithmic axis, one FFT is too coarse in the bass and needlessly fine in the treble, and its window is a compromise: long enough to separate bass notes, but too long to follow fast treble. The window length alone sets both properties. A higher sample rate improves neither, so the FFT sizes grow with the sample rate.
 - **Points:** each point is the energy within a fraction of an octave around it. The level of a single FFT bin would show noise about 6 dB lower in a window 4 times longer. The points are closer together than the range they cover: otherwise a tone between two points reads up to 3 dB too low.

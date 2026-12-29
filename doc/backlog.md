@@ -2,11 +2,7 @@
 
 Planned work, in the intended order. Defects are not repeated here: they are under "Open" in `known_issues.md`. Remove a section when it is done.
 
-## 1. Response curve
-
-An idea: low-pass and high-pass filters stretch the dB axis down to their far end, which squeezes the interesting part of the curve. The axis could have a lower limit.
-
-## 2. Spectrum redesign
+## 1. Spectrum
 
 The spectrum is drawn behind the response curve in the profile editor, see `ARCHITECTURE.md`. What remains:
 - Adjust the look after using it for a while. Everything about it is at the top of `FrequencyResponseWidget.cpp`.

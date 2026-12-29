@@ -57,7 +57,7 @@ TEST_CASE("Spectrum: a tone peaks at its frequency and its level", "[spectrum]")
 	{
 		SpectrumAnalyzer analyzer{ sampleRate, 2 };
 		// The last tones are around the frequencies where one FFT takes over from another
-		for (const double frequency : { 100.0, 440.0, 1000.0, 3333.0, 7000.0, 16000.0, 320.0, 375.0, 430.0, 1300.0, 1500.0, 1700.0 })
+		for (const double frequency : { 100.0, 440.0, 1000.0, 3333.0, 7000.0, 16000.0, 21000.0, 320.0, 375.0, 430.0, 1300.0, 1500.0, 1700.0 })
 		{
 			if (frequency > sampleRate * 0.45)
 				continue;
@@ -135,7 +135,7 @@ TEST_CASE("Spectrum: noise has no steps where one FFT takes over from another", 
 	for (size_t i = 0; i < energy.size(); ++i)
 	{
 		const double frequency = analyzer.frequencies()[i];
-		if (frequency < 150.0) // The smoothing is wider there
+		if (frequency < 150.0 || frequency > 23600.0) // The smoothing is wider there, or reaches beyond half the sample rate
 			continue;
 
 		const double expected = 1.0 / 6.0 * frequency * octaves / 24000.0;

@@ -23,14 +23,14 @@ public:
 	// smoothingOctaves: the width of the frequency range that is added up around each point. Wider in the bass if the FFT needs it.
 	const std::vector<double>& computeSpectrumDb(double smoothingOctaves);
 
-	// Ascending, evenly spaced on a logarithmic axis. Ends below 20 kHz if the sample rate is too low for it.
+	// Ascending, evenly spaced on a logarithmic axis. Ends at half the sample rate if that is below MaxFrequency.
 	[[nodiscard]] const std::vector<double>& frequencies() const { return _frequencies; }
 
 	[[nodiscard]] uint32_t sampleRate() const { return _sampleRate; }
 	[[nodiscard]] uint32_t channelCount() const { return _channelCount; }
 
 	static constexpr double MinFrequency = 15.0;
-	static constexpr double MaxFrequency = 20000.0;
+	static constexpr double MaxFrequency = 24000.0;
 	static constexpr double MinLevelDb = -150.0;
 
 private:
